@@ -30,7 +30,7 @@ List<ServiceEntry> serviceEntries(String role) => [
       if (role == 'resident')
         (title: 'Gate pass', sub: 'Visitor passes with a QR or code', icon: Icons.qr_code_2_outlined, page: () => const GatePassScreen()),
       if (role == 'resident')
-        (title: 'My wallet', sub: 'Your flat's balance and history', icon: Icons.account_balance_wallet_outlined, page: () => const WalletScreen()),
+        (title: 'My wallet', sub: "Your flat's balance and history", icon: Icons.account_balance_wallet_outlined, page: () => const WalletScreen()),
       if (role == 'resident')
         (title: 'My card', sub: 'Community card, freeze a lost card', icon: Icons.account_balance_wallet_outlined, page: () => const MyCardScreen()),
     ];
