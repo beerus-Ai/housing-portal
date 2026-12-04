@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../card_wallet.dart';
 import '../modules_util.dart';
 import '../nfc_serial.dart';
+import '../nfc_tag.dart';
 import '../theme.dart';
 
 /// Counter for the tuck shop owner and the laundry service (docs/card-wallet-api.md). Tap the resident's community
@@ -67,20 +68,18 @@ class CounterState extends State<CounterScreen> {
   Future<void> _startNfc() async {
     bool ok = false;
     try {
-      ok = await NfcManager.instance.isAvailable();
+      ok = await NfcManager.instance.checkAvailability() == NfcAvailability.enabled;
     } catch (_) {}
     if (!mounted) return;
     setState(() => nfcOn = ok);
     if (!ok) return;
     NfcManager.instance.startSession(
+      pollingOptions: cardPolling,
       onDiscovered: (NfcTag tag) async {
-        final s = serialFromTagData(tag.data);
+        final s = serialFromTag(tag);
         if (!mounted) return;
         if (s.isEmpty) return toast(context, 'Could not read that card. Hold it still and try again.', error: true);
         await handleSerial(s);
-      },
-      onError: (e) async {
-        if (mounted) toast(context, 'Could not read that card. Hold it still and try again.', error: true);
       },
     );
   }
