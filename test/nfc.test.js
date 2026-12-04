@@ -97,19 +97,23 @@ test('community card: issued at onboarding, tied to money and activity, used at 
     const cl = (await admin('GET', '/api/admin/accounts')).body.find(a => a.email === 'cl@x.test');
     assert.equal((await admin('POST', `/api/admin/users/${cl.id}/card`, { serial: 'CC01' })).status, 201);
     assert.equal((await cleaner('GET', '/api/me/card')).body.cards[0].serial, 'CC01');
-    // tuck shop counter: tap the resident card, see who it is, charge the maintenance account
+    // tuck shop counter: tap the resident card, see who it is; the maintenance account is no longer a choice, the wallet pays
     const rice = (await shop('POST', '/api/shop/items', { name: 'Rice', category: 'groceries', price: 350, stock: 5 })).body.id;
     assert.equal((await shop('POST', '/api/shop/card', { serial: 'AABBCC01' })).status, 404, 'the replaced card no longer works');
     const who = (await shop('POST', '/api/shop/card', { serial: 'aa bb cc 03' })).body;
     assert.equal(who.flat, 'A-1'); assert.equal(who.credit_used, 0);
-    const sale = await shop('POST', '/api/shop/counter', { serial: 'AABBCC03', items: [{ id: rice, qty: 2 }], payment: 'account' });
+    const onAcc = await shop('POST', '/api/shop/counter', { serial: 'AABBCC03', items: [{ id: rice, qty: 2 }], payment: 'account' });
+    assert.equal(onAcc.status, 400); assert.equal(onAcc.body.error, 'Choose cash, UPI or wallet');
+    assert.equal((await admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 700, method: 'upi' })).status, 201);
+    const sale = await shop('POST', '/api/shop/counter', { serial: 'AABBCC03', items: [{ id: rice, qty: 2 }], payment: 'wallet' });
     assert.equal(sale.status, 201); assert.equal(sale.body.total, 700);
-    assert.ok((await res('GET', '/api/dues')).body.dues.some(d => d.title === `Tuck shop order #${sale.body.id}` && d.amount === 700));
+    assert.equal((await res('GET', '/api/dues')).body.dues.length, 0, 'no bill on the flat');
     me = (await res('GET', '/api/me/card')).body;
-    assert.equal(me.money.credit_used, 700); assert.ok(me.money.balance >= 700);
+    assert.equal(me.money.credit_used, 0); assert.deepEqual(me.wallet, { balance: 0 });
     assert.ok(me.activity.some(e => e.kind === 'shop' && /at the counter/.test(e.text)));
     // the committee sees the same card timeline
-    assert.equal((await admin('GET', `/api/admin/users/${asha.id}/card`)).body.money.credit_used, 700);
+    const seen = (await admin('GET', `/api/admin/users/${asha.id}/card`)).body;
+    assert.equal(seen.money.credit_used, 0); assert.ok(seen.activity.some(e => e.kind === 'shop' && /at the counter/.test(e.text)));
   } finally { server.close(); }
 });
 

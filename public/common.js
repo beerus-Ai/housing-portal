@@ -129,18 +129,33 @@ window.HP = (() => {
     const audio = () => { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; } return ctx; };
     const unlock = () => { const c = audio(); if (c && c.state === 'suspended') c.resume(); };
     ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
-    function tone(c, t0, f0, f1, dur, type, vol) {
+    // Alarms go through a compressor so they can be loud and harsh without clipping.
+    let bus = null;
+    const out = c => { if (!bus) { bus = c.createDynamicsCompressor(); bus.threshold.value = -10; bus.ratio.value = 12; bus.connect(c.destination); } return bus; };
+    const hush = () => { if (bus) { try { bus.disconnect(); } catch (e) { /* already gone */ } bus = null; } }; // stops an alarm mid-way
+    function tone(c, t0, f0, f1, dur, type, vol, dest) {
       const o = c.createOscillator(), g = c.createGain();
       o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.linearRampToValueAtTime(f1, t0 + dur);
       g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g).connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+      o.connect(g).connect(dest || c.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+    }
+    // Emergency: about 10 s of harsh alarm. Fast wailing sweeps (square + detuned sawtooth layered), then rapid
+    // klaxon blasts, then wailing again. Urgent requests get a shorter 5 s version.
+    function alarm(c, t, secs) {
+      const d = out(c); let x = t; const end = t + secs;
+      const wail = n => { for (let i = 0; i < n && x < end; i++, x += 0.5) {
+        tone(c, x, 600, 1500, 0.25, 'square', 0.5, d); tone(c, x, 610, 1520, 0.25, 'sawtooth', 0.35, d);
+        tone(c, x + 0.25, 1500, 600, 0.25, 'square', 0.5, d); tone(c, x + 0.25, 1520, 610, 0.25, 'sawtooth', 0.35, d); } };
+      const blasts = n => { for (let i = 0; i < n && x < end; i++, x += 0.2) { tone(c, x, 1000, 1000, 0.14, 'square', 0.6, d); tone(c, x, 1480, 1480, 0.14, 'sawtooth', 0.4, d); } };
+      while (x < end) { wail(6); blasts(8); }
     }
     function play(kind) {
       if (!on()) return;
       const c = audio(); if (!c) return;
       if (c.state === 'suspended') { c.resume(); if (c.state === 'suspended') { toast('Click anywhere to turn on sound alerts'); return; } }
       const t = c.currentTime + 0.05;
-      if (kind === 'siren') for (let i = 0; i < 3; i++) { tone(c, t + i * 0.9, 650, 1250, 0.45, 'sawtooth', 0.18); tone(c, t + i * 0.9 + 0.45, 1250, 650, 0.45, 'sawtooth', 0.18); }
+      if (kind === 'siren') alarm(c, t, 10);
+      else if (kind === 'urgent') alarm(c, t, 5);
       else { tone(c, t, 880, 880, 0.18, 'sine', 0.25); tone(c, t + 0.2, 1320, 1320, 0.32, 'sine', 0.25); }
     }
     function showBanner(n) {
@@ -150,7 +165,7 @@ window.HP = (() => {
       banner.querySelector('[data-em-silence]').addEventListener('click', () => { silenced = last ? last.em : 0; hideBanner(); });
       document.body.appendChild(banner);
     }
-    const hideBanner = () => { if (banner) { banner.remove(); banner = null; } };
+    const hideBanner = () => { if (banner) { banner.remove(); banner = null; hush(); } };
     // Called with every pulse. The first pulse only sets the baseline, so opening the page never plays old alerts,
     // except an emergency that is still active: that is announced at once.
     function check(a) {
@@ -158,13 +173,13 @@ window.HP = (() => {
       const first = last === null; const prev = last || { rq: a.rq, ru: a.ru, em: 0 }; last = a;
       if (a.em_on > 0 && a.em > silenced) {
         showBanner(a.em_on);
-        if (a.em > prev.em || first || Date.now() - sirenAt > 20000) { sirenAt = Date.now(); play('siren'); }
+        if (a.em > prev.em || first || Date.now() - sirenAt > 12000) { sirenAt = Date.now(); play('siren'); } // ~10 s alarm, again every 12 s
       } else hideBanner();
-      if (!first && (a.ru || 0) > (prev.ru || 0) && !(a.em > prev.em)) play('siren'); // urgent or security request: alarm once
+      if (!first && (a.ru || 0) > (prev.ru || 0) && !(a.em > prev.em)) play('urgent'); // urgent or security request: 5 s alarm, once
       else if (!first && a.rq > prev.rq && !(a.em > prev.em)) play('chime');
     }
-    function toggle() { localStorage.setItem('hp.sound', on() ? 'off' : 'on'); if (on()) { unlock(); play('chime'); } return on(); }
-    return { check, play, toggle, on };
+    function toggle() { localStorage.setItem('hp.sound', on() ? 'off' : 'on'); if (on()) { unlock(); play('chime'); } else hush(); return on(); }
+    return { check, play, toggle, on, hush };
   })();
   // Any element with data-sound-toggle switches sound alerts on or off and shows the state.
   const soundLabel = () => sound.on() ? 'Sound on' : 'Sound off';
@@ -178,7 +193,7 @@ window.HP = (() => {
   function live(redraw, { every = 5000 } = {}) {
     let last = null, busy = false;
     const stamp = () => new Date().toLocaleTimeString('en-GB');
-    const mark = (cls) => document.querySelectorAll('.live').forEach(el => { el.classList.toggle('stale', cls === 'stale'); const t = el.querySelector('.live-t'); if (t) t.textContent = cls === 'stale' ? 'Offline' : 'Live · ' + stamp(); });
+    const mark = (cls) => document.querySelectorAll('.live').forEach(el => { el.classList.toggle('stale', cls === 'stale'); const msg = cls === 'stale' ? 'Offline: updates paused' : 'Live · updated ' + stamp(); el.title = msg; el.setAttribute('aria-label', msg); });
     // Never redraw under the user: a focused field, or any form with unsaved typing or a chosen photo, blocks the refresh.
     const dirty = () => [...document.querySelectorAll('form input:not([type=checkbox]):not([type=file]), form textarea')].some(e => e.value !== e.defaultValue)
       || [...document.querySelectorAll('input[type=file]')].some(e => e.files && e.files.length);
@@ -197,7 +212,8 @@ window.HP = (() => {
     setInterval(tick, every); document.addEventListener('visibilitychange', tick); window.addEventListener('online', tick);
     return { reset: () => { last = null; }, mark };
   }
-  const liveBadge = () => `<span class="live" role="status" title="Updates automatically"><i></i><span class="live-t">Live</span></span>`;
+  // Just the light: green while live updates are flowing, grey when offline. The time of the last update is in the tooltip.
+  const liveBadge = () => `<span class="live live-dot" role="status" title="Live: updates automatically" aria-label="Live: updates automatically"><i></i></span>`;
 
   async function fileToUpload(form) { const fd = new FormData(form); const f = fd.get('photo'); if (f && !f.size) fd.delete('photo'); return fd; }
 

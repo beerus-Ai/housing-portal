@@ -72,7 +72,7 @@ module.exports = function mountRoles(app, c) {
   });
 
   // ---------- staff list for allocation, attendance
-  app.get('/api/admin/staff', auth, admin, (req, res) => res.json(q("SELECT id,name,email,status FROM users WHERE role='staff' AND status='approved' ORDER BY name")
+  app.get('/api/admin/staff', auth, admin, (req, res) => res.json(q("SELECT id,name,email,status,COALESCE(department,'maintenance') AS department FROM users WHERE role='staff' AND status='approved' ORDER BY name")
     .map(s => ({ ...s, on_shift: onShift(s.id), open_jobs: one("SELECT COUNT(*) AS n FROM requests WHERE assignee_id=? AND status!='closed'", s.id).n }))));
   app.get('/api/admin/attendance', auth, admin, (req, res) => {
     const days = Math.min(Math.max(parseInt(req.query.days, 10) || 7, 1), 90);

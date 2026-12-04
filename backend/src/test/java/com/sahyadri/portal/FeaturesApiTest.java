@@ -84,9 +84,31 @@ class FeaturesApiTest extends ApiTestBase {
     }
 
     @Test
+    void duplicateWithinFiveMinutesReturnsTheFirst() {
+        TestClient a = person("dupa@example.test", "E-1", "owner");
+        TestClient b = person("dupb@example.test", "E-1", "tenant");
+        TestClient c = person("dupc@example.test", "E-2", "owner");
+        var e1 = a.post("/api/emergencies", Map.of("type", "fire"));
+        assertEquals(201, e1.status());
+        var e2 = b.post("/api/emergencies", Map.of("type", "fire"));
+        assertEquals(200, e2.status());
+        assertEquals(e1.body().get("id").asLong(), e2.body().get("id").asLong());
+        assertTrue(e2.body().get("duplicate").asBoolean());
+        assertEquals(201, c.post("/api/emergencies", Map.of("type", "fire")).status());
+        var r1 = a.post("/api/requests", Map.of("category", "plumbing", "title", "Kitchen tap leaking"));
+        assertEquals(201, r1.status());
+        var r2 = b.post("/api/requests", Map.of("category", "plumbing", "title", "kitchen tap leaking!"));
+        assertEquals(200, r2.status());
+        assertEquals(r1.body().get("id").asLong(), r2.body().get("id").asLong());
+        assertEquals(201, a.post("/api/requests", Map.of("category", "plumbing", "title", "Bathroom drain blocked")).status());
+        assertTrue(audited("request", "duplicate_ignored"));
+        assertTrue(audited("emergency", "duplicate_ignored"));
+    }
+
+    @Test
     void emergencyRateLimitFivePerHour() {
         TestClient a = person("rl@example.test", "D-1", "owner");
-        for (int i = 0; i < 5; i++) assertEquals(201, a.post("/api/emergencies", Map.of("type", "other")).status());
+        for (String t : new String[] {"lift", "medical", "fire", "theft", "threat"}) assertEquals(201, a.post("/api/emergencies", Map.of("type", t)).status()); // same type again within 5 minutes is a duplicate
         var r = a.post("/api/emergencies", Map.of("type", "other"));
         assertEquals(429, r.status());
         assertTrue(r.body().get("error").asText().contains("5 alerts per hour"));

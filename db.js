@@ -217,6 +217,8 @@ function openDb(file) {
     at TEXT NOT NULL DEFAULT (datetime('now')));`);
   // Community card wallet (docs/card-wallet-api.md): a frozen card is refused everywhere; a prepaid ledger per flat; event check-in by card.
   if (!db.prepare('PRAGMA table_info(gate_cards)').all().some(c => c.name === 'frozen')) db.exec('ALTER TABLE gate_cards ADD COLUMN frozen INTEGER NOT NULL DEFAULT 0');
+  // Wallet desk duty (2026-12-05): a non-resident account the head or sysadmin assigns to record wallet top-ups.
+  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'wallet_desk')) db.exec('ALTER TABLE users ADD COLUMN wallet_desk INTEGER NOT NULL DEFAULT 0');
   db.exec(`CREATE TABLE IF NOT EXISTS wallet_tx(
     id INTEGER PRIMARY KEY, flat TEXT NOT NULL, amount REAL NOT NULL, kind TEXT NOT NULL, method TEXT, ref_type TEXT, ref_id INTEGER, note TEXT,
     by_user INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')));

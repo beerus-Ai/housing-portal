@@ -1,5 +1,5 @@
 // Community card wallet (docs/card-wallet-api.md): prepaid ledger per flat, wallet payments with refunds, the laundry counter,
-// one card lookup for every counter, parcels and event check-in by card. Synthetic data only.
+// one card lookup for every counter, parcels and event check-in by card, the wallet desk duty. Synthetic data only.
 const test = require('node:test');
 const assert = require('node:assert');
 const os = require('os');
@@ -99,7 +99,15 @@ test('wallet payments: shop orders, shop counter and laundry debit in the same t
     const shirt = (await laundry.c('POST', '/api/laundry/rates', { item: 'Shirt', price: 25 })).body.id;
     // wrong payment: the new message
     const badPay = await asha.c('POST', '/api/shop/orders', { items: [{ id: tea, qty: 1 }], payment: 'gold' });
-    assert.equal(badPay.status, 400); assert.equal(badPay.body.error, 'Choose cash, UPI, wallet or the maintenance account');
+    assert.equal(badPay.status, 400); assert.equal(badPay.body.error, 'Choose cash, UPI or wallet');
+    // credit (the maintenance account) is no longer a payment, online or at the counters
+    for (const r of [await asha.c('POST', '/api/shop/orders', { items: [{ id: tea, qty: 1 }], payment: 'account' }),
+      await shop.c('POST', '/api/shop/counter', { serial: 'AA01', items: [{ id: tea, qty: 1 }], payment: 'account' }),
+      await asha.c('POST', '/api/laundry/orders', { pickup_date: '2026-11-29', pickup_slot: 'morning', items: [{ id: shirt, qty: 1 }], payment: 'account' }),
+      await laundry.c('POST', '/api/laundry/counter', { serial: 'AA01', lines: [{ item: shirt, qty: 1 }], payment: 'account' })]) {
+      assert.equal(r.status, 400); assert.equal(r.body.error, 'Choose cash, UPI or wallet');
+    }
+    assert.equal((await asha.c('GET', '/api/dues')).body.dues.length, 0, 'nothing went on the flat account');
     // empty wallet: refused, nothing written (stock untouched, no order)
     const short = await asha.c('POST', '/api/shop/orders', { items: [{ id: tea, qty: 1 }], payment: 'wallet' });
     assert.equal(short.status, 409); assert.equal(short.body.error, SHORT(0));
@@ -201,5 +209,82 @@ test('one card lookup for every counter; parcels and event check-in by card', as
     assert.equal(came.length, 2); assert.ok(came.some(x => x.name === 'Asha' && x.rsvp === true));
     assert.equal((await asha.c('GET', `/api/events/${ev}/checkins`)).status, 403);
     assert.ok((await admin('GET', '/api/admin/audit')).body.some(a => a.entity === 'event' && a.action === 'checked_in'));
+  } finally { t.close(); }
+});
+
+test('wallet desk: governance assigns the duty; a flagged guard or staff records top-ups; unflagged accounts and members are refused', async () => {
+  const t = await boot();
+  try {
+    const { admin } = t;
+    const asha = await t.resident('Asha', 'a@x.test', 'A-1');
+    assert.equal((await admin('POST', `/api/admin/users/${asha.id}/card`, { serial: 'AA01' })).status, 201);
+    const member = await t.account('member', 'm@x.test'), head = await t.account('head', 'h@x.test');
+    const guard = await t.account('guard', 'g@x.test'), cleaner = await t.account('cleaner', 'c@x.test'), shop = await t.account('shop', 's@x.test');
+    const body = { flat: 'A-1', amount: 500, method: 'cash' };
+    // nobody is on duty yet: guard, staff, shop owner and residents are refused
+    for (const c of [guard.c, cleaner.c, shop.c, asha.c]) {
+      assert.equal((await c('POST', '/api/wallet-desk/topup', body)).status, 403);
+      assert.equal((await c('GET', '/api/wallet-desk/wallets')).status, 403);
+      assert.equal((await c('POST', '/api/admin/wallet/topup', body)).status, 403);
+    }
+    assert.equal((await guard.c('GET', '/api/me')).body.wallet_desk, false);
+    // assigning is for the head of committee or the sysadmin only
+    assert.equal((await member.c('PUT', `/api/admin/users/${guard.id}/wallet-desk`, { on: true })).status, 403, 'a plain member cannot assign');
+    assert.equal((await guard.c('PUT', `/api/admin/users/${guard.id}/wallet-desk`, { on: true })).status, 403, 'nobody assigns themselves');
+    assert.equal((await head.c('PUT', `/api/admin/users/${asha.id}/wallet-desk`, { on: true })).status, 400, 'residents cannot be on the desk');
+    assert.equal((await head.c('PUT', `/api/admin/users/${guard.id}/wallet-desk`, { on: 'yes' })).status, 400);
+    assert.equal((await head.c('PUT', '/api/admin/users/99999/wallet-desk', { on: true })).status, 404);
+    const on = await head.c('PUT', `/api/admin/users/${guard.id}/wallet-desk`, { on: true });
+    assert.equal(on.status, 200); assert.equal(on.body.wallet_desk, true); assert.equal(on.body.role, 'guard');
+    assert.equal((await admin('PUT', `/api/admin/users/${cleaner.id}/wallet-desk`, { on: true })).status, 200, 'the sysadmin can assign too');
+    // the committee sees who is on duty; candidates are non-resident accounts only
+    const list = (await member.c('GET', '/api/admin/wallet-desk')).body;
+    assert.deepEqual(list.filter(u => u.wallet_desk).map(u => u.id).sort(), [guard.id, cleaner.id].sort());
+    assert.ok(list.some(u => u.id === shop.id && !u.wallet_desk)); assert.ok(!list.some(u => u.role === 'resident'));
+    assert.equal((await guard.c('GET', '/api/admin/wallet-desk')).status, 403);
+    assert.equal((await guard.c('GET', '/api/me')).body.wallet_desk, true);
+    assert.equal((await asha.c('GET', '/api/me')).body.wallet_desk, false);
+    assert.ok((await guard.c('GET', '/api/notifications')).body.some(n => /wallet desk/.test(n.message)));
+    // the flagged guard records cash by flat; the flagged cleaner taps the card
+    assert.equal((await guard.c('GET', '/api/wallet-desk/wallets')).body.find(w => w.flat === 'A-1').balance, 0);
+    const g1 = await guard.c('POST', '/api/wallet-desk/topup', body);
+    assert.equal(g1.status, 201); assert.equal(g1.body.balance, 500); assert.ok(g1.body.tx_id);
+    // same rules as the committee top-up
+    assert.equal((await guard.c('POST', '/api/wallet-desk/topup', { ...body, amount: 0 })).status, 400);
+    assert.equal((await guard.c('POST', '/api/wallet-desk/topup', { ...body, amount: 50001 })).status, 400);
+    assert.equal((await guard.c('POST', '/api/wallet-desk/topup', { ...body, method: 'card' })).status, 400);
+    assert.equal((await guard.c('POST', '/api/wallet-desk/topup', { ...body, flat: 'Z-9' })).status, 400, 'no approved resident');
+    assert.equal((await cleaner.c('POST', '/api/wallet-desk/topup', { serial: 'FFFF', amount: 5, method: 'cash' })).status, 404);
+    const who = await cleaner.c('POST', '/api/wallet-desk/lookup', { serial: 'aa:01' });
+    assert.equal(who.status, 200); assert.deepEqual(who.body, { name: 'Asha', flat: 'A-1', wallet: { balance: 500 } });
+    assert.equal((await cleaner.c('POST', '/api/wallet-desk/lookup', { serial: 'DEAD' })).status, 404);
+    const c1 = await cleaner.c('POST', '/api/wallet-desk/topup', { serial: 'AA01', amount: 250, method: 'upi', reference: 'UPI-9' });
+    assert.equal(c1.status, 201); assert.equal(c1.body.flat, 'A-1'); assert.equal(c1.body.balance, 750);
+    assert.equal((await cleaner.c('GET', '/api/wallet-desk/wallets/A-1')).body.tx.length, 2);
+    // no adjustments, no committee routes, and the rest of their allow-list is unchanged
+    assert.equal((await guard.c('POST', '/api/admin/wallet/adjust', { flat: 'A-1', amount: -10, note: 'x' })).status, 403);
+    assert.equal((await guard.c('POST', '/api/admin/wallet/topup', body)).status, 403);
+    assert.equal((await guard.c('GET', '/api/admin/wallets')).status, 403);
+    assert.equal((await cleaner.c('GET', '/api/shop/items')).status, 403);
+    assert.equal((await shop.c('POST', '/api/wallet-desk/topup', body)).status, 403, 'the unflagged shop owner is still refused');
+    // the flat sees both top-ups and is told
+    const w = (await asha.c('GET', '/api/wallet')).body;
+    assert.equal(w.balance, 750); assert.deepEqual(w.tx.map(x => x.method), ['upi', 'cash']);
+    assert.ok((await asha.c('GET', '/api/notifications')).body.some(n => n.message === '₹250 added to your wallet (UPI)'));
+    // audit: who assigned the duty and who recorded the money
+    let audit = (await admin('GET', '/api/admin/audit')).body;
+    assert.ok(audit.some(a => a.entity === 'user' && a.entity_id === guard.id && a.action === 'wallet_desk_assigned' && a.actor === 'head one'));
+    assert.ok(audit.some(a => a.entity === 'wallet' && a.action === 'topup' && a.actor === 'guard one' && /wallet desk/.test(a.detail)));
+    assert.ok(audit.some(a => a.entity === 'wallet' && a.action === 'topup' && a.actor === 'cleaner one' && /\+250 upi ref UPI-9/.test(a.detail)));
+    // unassign: the guard is back to the gate allow-list
+    assert.equal((await member.c('PUT', `/api/admin/users/${guard.id}/wallet-desk`, { on: false })).status, 403);
+    const off = await head.c('PUT', `/api/admin/users/${guard.id}/wallet-desk`, { on: false });
+    assert.equal(off.status, 200); assert.equal(off.body.wallet_desk, false);
+    assert.equal((await guard.c('POST', '/api/wallet-desk/topup', body)).status, 403);
+    assert.equal((await guard.c('GET', '/api/wallet-desk/wallets')).status, 403);
+    assert.equal((await guard.c('GET', '/api/me')).body.wallet_desk, false);
+    audit = (await admin('GET', '/api/admin/audit')).body;
+    assert.ok(audit.some(a => a.entity === 'user' && a.entity_id === guard.id && a.action === 'wallet_desk_removed'));
+    assert.equal((await asha.c('GET', '/api/wallet')).body.balance, 750, 'unassigning changes no money');
   } finally { t.close(); }
 });

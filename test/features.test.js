@@ -83,7 +83,7 @@ test('emergency: rate limit of 5 per user per hour', async () => {
   const { person, close } = await boot();
   try {
     const a = await person('rl@example.test', 'D-1', 'owner');
-    for (let i = 0; i < 5; i++) assert.equal((await a('POST', '/api/emergencies', { type: 'other' })).status, 201);
+    for (const type of ['lift', 'medical', 'fire', 'theft', 'threat']) assert.equal((await a('POST', '/api/emergencies', { type })).status, 201); // distinct types: the same type again within 5 minutes is a duplicate
     const r = await a('POST', '/api/emergencies', { type: 'other' });
     assert.equal(r.status, 429);
     assert.match(r.body.error, /5 alerts per hour/);

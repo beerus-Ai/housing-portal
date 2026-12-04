@@ -134,7 +134,8 @@ const ROWS = [
   // ---------- notices and emergencies
   ['GET notices', 'GET', () => '/api/notices', null, only([...RES, ...COM], 200)],
   ['POST notices', 'POST', () => '/api/notices', (f, r) => ({ title: 'Water cut ' + r, body: 'Tomorrow 10-12' }), only(COM, 201)],
-  ['POST emergency', 'POST', () => '/api/emergencies', () => ({ type: 'medical', note: 'test' }), only(RES, 201, 403, { member: null, head: null, sysadmin: null })],
+  // one emergency type per role: the same flat repeating a type within 5 minutes is a duplicate (200)
+  ['POST emergency', 'POST', () => '/api/emergencies', (f, r) => ({ type: ['lift', 'medical', 'fire', 'theft', 'threat', 'violence', 'other'][idx(r) % 7], note: 'test' }), only(RES, 201, 403, { member: null, head: null, sysadmin: null })],
   ['GET emergencies', 'GET', () => '/api/emergencies', null, only([...RES, ...COM], 200)],
   // ---------- gate and NFC cards
   ['POST gate verify (no code)', 'POST', () => '/api/gate/verify', () => ({}), only([...COM, 'guard'], 400)],
@@ -175,6 +176,14 @@ const ROWS = [
   ['POST laundry -> picked_up', 'POST', f => `/api/laundry/orders/${f.lorder}/status`, () => ({ status: 'picked_up' }),
     expect(403, { laundry: 200, member: 404, head: 404, sysadmin: 404, tenant: 404 }),
     async (t, f) => ({ lorder: (await t.c.owner('POST', '/api/laundry/orders', { pickup_date: '2026-11-26', pickup_slot: 'evening', items: [{ id: f.rate, qty: 1 }] })).body.id })],
+  // ---------- wallet (committee tops up; wallet desk duty is assigned by the head or sysadmin; nobody is on duty here)
+  ['GET wallet', 'GET', () => '/api/wallet', null, only(RES, 200)],
+  ['POST wallet topup (committee)', 'POST', () => '/api/admin/wallet/topup', () => ({ flat: 'A-101', amount: 10, method: 'cash' }), only(COM, 201)],
+  ['POST wallet desk topup', 'POST', () => '/api/wallet-desk/topup', () => ({ flat: 'A-101', amount: 10, method: 'cash' }), only(COM, 201)],
+  ['GET wallet desk wallets', 'GET', () => '/api/wallet-desk/wallets', null, only(COM, 200)],
+  ['GET wallet desk people', 'GET', () => '/api/admin/wallet-desk', null, only(COM, 200)],
+  ['PUT wallet desk duty (off)', 'PUT', f => `/api/admin/users/${f.guardId}/wallet-desk`, () => ({ on: false }), only(GOV, 200)],
+  ['POST wallet adjust', 'POST', () => '/api/admin/wallet/adjust', () => ({ flat: 'A-101', amount: 1, note: 'matrix' }), only(GOV, 201)],
   // ---------- events
   ['GET events', 'GET', () => '/api/events', null, only([...RES, ...COM], 200)],
   ['POST events', 'POST', () => '/api/events', (f, r) => ({ title: 'Yoga ' + r, starts_at: '2026-12-02T07:00' }), only(COM, 201)],
@@ -238,6 +247,7 @@ const ROWS = [
   ['GET it backup', 'GET', () => '/api/it/backup', null, only(['it', 'sysadmin'], 200)],
   ['PUT it maintenance (clear)', 'PUT', () => '/api/it/maintenance', () => ({ message: '' }), only(['it', 'sysadmin'], 200)],
   // ---------- common to every signed-in account
+  ['GET register flats (public)', 'GET', () => '/api/register/flats', null, expect(200)],
   ['POST support', 'POST', () => '/api/support', (f, r) => ({ subject: 'Help ' + r, body: 'Something', kind: 'question' }), ALL(201)],
   ['GET support', 'GET', () => '/api/support', null, ALL(200)],
   ['GET owner ticket', 'GET', f => `/api/support/${f.ticket}`, null, expect(404, { owner: 200, it: 200, sysadmin: 200 })],
@@ -266,7 +276,7 @@ const ROWS = [
 test('access matrix: every role against a representative route in every module', async () => {
   const t = await boot();
   try {
-    const f = { ...(await fixture(t)), ownerId: t.id.owner, familyId: t.id.family, tenantId: t.id.tenant };
+    const f = { ...(await fixture(t)), ownerId: t.id.owner, familyId: t.id.family, tenantId: t.id.tenant, guardId: t.id.guard };
     const wrong = [];
     let checked = 0;
     for (const [label, method, pathOf, bodyOf, exp, prep] of ROWS) {
@@ -304,22 +314,24 @@ test('modules connect: access rules, feature flags and settings set by governanc
     assert.equal((await c.member('GET', '/api/notices')).status, 200);
     assert.equal((await c.sysadmin('PUT', '/api/admin/settings', { features: { notices: true } })).status, 200);
     assert.equal((await c.owner('GET', '/api/notices')).status, 200);
-    // credit limit (head) -> tuck shop on account -> dues of the flat -> payment recorded by a committee member
+    // credit limit setting (head); buying on credit was removed (2026-12-05): 'account' is refused, the flat's wallet pays instead
     assert.equal((await c.member('PUT', '/api/admin/settings', { credit_limit: 50 })).status, 403);
     assert.equal((await c.head('PUT', '/api/admin/settings', { credit_limit: 50 })).status, 200);
     assert.equal((await c.owner('GET', '/api/credit')).body.limit, 50);
     const item = (await c.shop('POST', '/api/shop/items', { name: 'Tea', category: 'groceries', price: 40, stock: 10 })).body.id;
-    assert.equal((await c.owner('POST', '/api/shop/orders', { items: [{ id: item, qty: 2 }], payment: 'account' })).status, 409, 'over the credit limit');
-    const o = await c.family('POST', '/api/shop/orders', { items: [{ id: item, qty: 1 }], payment: 'account' });
+    const onAcc = await c.family('POST', '/api/shop/orders', { items: [{ id: item, qty: 1 }], payment: 'account' });
+    assert.equal(onAcc.status, 400); assert.equal(onAcc.body.error, 'Choose cash, UPI or wallet');
+    assert.equal((await c.owner('GET', '/api/dues')).body.dues.length, 0, 'nothing went on the flat account');
+    const flat = (await c.owner('GET', '/api/wallet')).body.flat;
+    assert.equal((await c.owner('POST', '/api/admin/wallet/topup', { flat, amount: 40, method: 'cash' })).status, 403, 'a resident cannot record a top-up');
+    assert.equal((await c.cleaner('POST', '/api/wallet-desk/topup', { flat, amount: 40, method: 'cash' })).status, 403, 'staff without wallet desk duty cannot either');
+    assert.equal((await c.member('POST', '/api/admin/wallet/topup', { flat, amount: 40, method: 'cash' })).status, 201);
+    const o = await c.family('POST', '/api/shop/orders', { items: [{ id: item, qty: 1 }], payment: 'wallet' });
     assert.equal(o.status, 201);
-    const bill = (await c.owner('GET', '/api/dues')).body.dues.find(d => d.title === `Tuck shop order #${o.body.id}`);
-    assert.ok(bill, 'the order became a bill on the flat');
-    assert.equal(bill.balance, 40);
-    assert.equal((await c.tenant('GET', `/api/dues/${bill.id}`)).status, 404, 'another flat cannot see it');
-    assert.equal((await c.owner('POST', `/api/admin/dues/${bill.id}/payments`, { amount: 40, method: 'cash' })).status, 403);
-    assert.equal((await c.member('POST', `/api/admin/dues/${bill.id}/payments`, { amount: 40, method: 'cash' })).status, 201);
+    assert.equal((await c.owner('GET', '/api/wallet')).body.balance, 0, 'the flat wallet paid');
+    assert.notEqual((await c.tenant('GET', '/api/wallet')).body.flat, flat, 'another flat has its own wallet');
     const paid = (await c.shop('GET', '/api/shop/orders')).body.find(x => x.id === o.body.id);
-    assert.equal(paid.payment_status, 'paid', 'the shop sees the bill paid');
+    assert.equal(paid.payment_status, 'paid', 'the shop sees it paid');
     // governance: suspending a staff account (head) cuts its session
     const accts = (await c.head('GET', '/api/admin/accounts')).body;
     const cl = accts.find(a => a.email === 'cleaner@x.test');

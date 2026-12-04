@@ -17,7 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Applies only to routes that need sign-in (the public routes stay open to everyone, as in app.js).
  */
 public class GuardAllowListFilter extends OncePerRequestFilter {
-    public static final Set<String> PUBLIC_PATHS = Set.of("/api/register", "/api/login", "/api/logout", "/api/auth/google", "/api/settings");
+    public static final Set<String> PUBLIC_PATHS = Set.of("/api/register", "/api/register/flats", "/api/login", "/api/logout", "/api/auth/google", "/api/settings");
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain) throws ServletException, IOException {

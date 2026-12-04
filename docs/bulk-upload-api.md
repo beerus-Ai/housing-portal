@@ -16,7 +16,7 @@ Contract for 2026-11-28, implemented in `bulk.js` (Node only for now).
 
 | Route | Who | Request | Response |
 |---|---|---|---|
-| `GET /api/admin/bulk/templates` | committee | | `{type: {label, columns, required, example, help, needs_head}}` |
+| `GET /api/admin/bulk/templates` | committee | | `{type: {label, columns, required, example, examples, help, needs_head}}` (`examples`: rows shown on the page and in the template; residents show an owner, tenant and family member) |
 | `POST /api/admin/bulk/:type` | committee (`accounts`: head or admin) | `{rows: [{column: value}], dry_run}` | Dry run: `{type, total, valid, rows: [{row, ok, error?}]}`. Import: `{type, total, imported, failed, rows: [{row, ok, id?, error?, name?, email?, password?}]}`. `row` is the line in the file, where the header is row 1. 400 for no rows or more than 500; 404 for an unknown type; 403 for `accounts` without the head or admin. |
 | `POST /api/admin/residents` | committee | `{name, email, flat, resident_type, phone?, password?}` | `201 {id, password?}`. Creates an approved resident; the flat is upper-cased. `password` is returned only when the portal made a temporary one. The resident is welcomed with a notification. 400 for bad fields; 409 if the email is already registered. |
 

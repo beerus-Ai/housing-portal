@@ -89,6 +89,25 @@ public class RequestService {
         return r;
     }
 
+    private static String norm(String t) {
+        return t == null ? "" : t.toLowerCase().replaceAll("[^a-z0-9]+", " ").strip();
+    }
+
+    /** Duplicate guard (same as app.js): the same flat, same category, same or contained title, not closed, in the last 5 minutes. 0 if none. */
+    public long duplicateOf(User u, String category, String title) {
+        if (category == null || title == null || title.isEmpty()) return 0;
+        String t = norm(title);
+        for (Map<String, Object> r : repo.recentOpen(u.id(), u.flat(), category, com.sahyadri.portal.support.TimeUtil.nowUtc().minusMinutes(5))) {
+            String o = norm((String) r.get("title"));
+            if (o.equals(t) || (t.length() >= 4 && o.contains(t)) || (o.length() >= 4 && t.contains(o))) {
+                long id = ((Number) r.get("id")).longValue();
+                audit.log(u.id(), "request", id, "duplicate_ignored", category + ": " + title);
+                return id;
+            }
+        }
+        return 0;
+    }
+
     @Transactional
     public long create(User u, String category, String title, String description, MultipartFile photo) {
         String stored = null;

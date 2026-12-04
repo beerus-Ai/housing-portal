@@ -146,6 +146,9 @@ function createApp(opts = {}) {
     if (du) { req.user = du; return next(); }
     const u = req.session.uid && one('SELECT * FROM users WHERE id=?', req.session.uid);
     if (!u || u.status !== 'approved' || req.session.pf !== pwFp(u)) return res.status(401).json({ error: 'Not signed in' });
+    // Wallet desk duty (wallet.js, docs/card-wallet-api.md): a flagged non-resident account may use /api/wallet-desk/*
+    // on top of its own allow-list below. The routes check the flag again; an unflagged guard or staff still gets 403.
+    if (u.wallet_desk && u.role !== 'resident' && req.path.startsWith('/api/wallet-desk/')) { req.user = u; return next(); }
     // Guards get a strict allow-list so no resident/committee route can ever leak data to them.
     if (u.role === 'guard') {
       const p = req.path, m = req.method;
@@ -229,6 +232,9 @@ function createApp(opts = {}) {
       .then(ev => res.status(201).json({ message: 'Registered. An admin will review your account.', email_verification: ev }));
   });
 
+  // Flats a tenant or family member can join: flats with an approved owner. Flat codes only, never names.
+  app.get('/api/register/flats', (req, res) => res.json({ flats: q("SELECT DISTINCT flat FROM users WHERE role='resident' AND resident_type='owner' AND status='approved' AND flat IS NOT NULL AND flat!='' ORDER BY flat").map(r => r.flat) }));
+
   const statusBlock = u => ({
     pending: 'Your account is awaiting admin approval',
     suspended: 'Your account is suspended. Contact the committee.',
@@ -303,7 +309,7 @@ function createApp(opts = {}) {
     res.json({ ok: true });
   });
   app.post('/api/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
-  app.get('/api/me', auth, (req, res) => res.json({ ...publicUser(req.user), permissions: allowedKeys(req.user), features: getFeatures() }));
+  app.get('/api/me', auth, (req, res) => res.json({ ...publicUser(req.user), wallet_desk: req.user.role !== 'resident' && !!req.user.wallet_desk, permissions: allowedKeys(req.user), features: getFeatures() }));
 
   // ---- admin: users
   app.get('/api/admin/users', auth, admin, (req, res) => {
@@ -480,6 +486,18 @@ function createApp(opts = {}) {
   const EMERGENCY_TYPES = ['lift', 'medical', 'fire', 'theft', 'threat', 'violence', 'other'];
   const EMERGENCY_SELECT = `SELECT e.id, e.type, e.note, e.status, u.flat, u.name AS user_name, e.created_at, e.resolved_at
     FROM emergencies e JOIN users u ON u.id=e.user_id`;
+  // Duplicate guard (2026-12-05): the same flat reporting the same thing twice within 5 minutes (e.g. "fire" and again
+  // "fire" two seconds later) gets the first one back instead of a second record and a second round of alerts.
+  const DUP_MINUTES = 5;
+  const normTitle = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const dupEmergency = (u, type) => one(`SELECT e.id FROM emergencies e JOIN users x ON x.id=e.user_id WHERE e.type=? AND e.status='active'
+    AND (e.user_id=? OR (x.flat=? AND x.flat!='')) AND e.created_at >= datetime('now','-${DUP_MINUTES} minutes') ORDER BY e.id DESC LIMIT 1`, type, u.id, u.flat || '');
+  const dupRequest = (u, category, title) => {
+    const t = normTitle(title);
+    return q(`SELECT r.id, r.title FROM requests r JOIN users x ON x.id=r.user_id WHERE r.category=? AND r.status!='closed'
+      AND (r.user_id=? OR (x.flat=? AND x.flat!='')) AND r.created_at >= datetime('now','-${DUP_MINUTES} minutes') ORDER BY r.id DESC`, category, u.id, u.flat || '')
+      .find(r => { const o = normTitle(r.title); return o === t || (t.length >= 4 && o.includes(t)) || (o.length >= 4 && t.includes(o)); });
+  };
   app.post('/api/emergencies', auth, feat('emergency'), can('emergency.raise'), (req, res) => {
     const type = req.body.type;
     if (!EMERGENCY_TYPES.includes(type)) return res.status(400).json({ error: 'Choose a valid emergency type' });
@@ -488,6 +506,8 @@ function createApp(opts = {}) {
     if (note.length > 500) return res.status(400).json({ error: 'Note must be 500 characters or fewer' });
     const recent = one("SELECT COUNT(*) AS n FROM emergencies WHERE user_id=? AND created_at >= datetime('now','-1 hour')", req.user.id).n;
     if (recent >= 5) return res.status(429).json({ error: 'Emergency limit reached: at most 5 alerts per hour. Please call the security desk directly.' });
+    const dupE = dupEmergency(req.user, type);
+    if (dupE) { log(req.user.id, 'emergency', dupE.id, 'duplicate_ignored', type); return res.status(200).json({ id: dupE.id, duplicate: true }); }
     const r = run('INSERT INTO emergencies(user_id,type,note) VALUES(?,?,?)', req.user.id, type, note || null);
     const id = Number(r.lastInsertRowid);
     log(req.user.id, 'emergency', id, 'raised', type);
@@ -577,6 +597,12 @@ function createApp(opts = {}) {
       if (!CATEGORIES.includes(category) || !title) {
         if (req.file) fs.unlink(req.file.path, () => {});
         return res.status(400).json({ error: 'Valid category and title are required' });
+      }
+      const dupR = dupRequest(req.user, category, title);
+      if (dupR) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        log(req.user.id, 'request', dupR.id, 'duplicate_ignored', `${category}: ${title}`);
+        return res.status(200).json({ id: dupR.id, duplicate: true });
       }
       const r = run('INSERT INTO requests(user_id,category,title,description,photo) VALUES(?,?,?,?,?)',
         req.user.id, category, title, description, req.file ? req.file.filename : null);
@@ -1009,6 +1035,14 @@ function createApp(opts = {}) {
     const channel = ch.channel || 'whatsapp', send = ch.send || waOut, chLabel = channel === 'telegram' ? 'Telegram' : 'WhatsApp';
     const tri = AI.triageRules(body, q('SELECT id,trade FROM vendors'));
     const title = body.split(/(?<=[.!?])\s|\n/)[0].slice(0, 120);
+    const dupR = dupRequest(u, tri.category, title);
+    if (dupR) {
+      if (msgId) run("UPDATE whatsapp_messages SET status='received', request_id=? WHERE id=?", dupR.id, msgId);
+      log(u.id, 'request', dupR.id, 'duplicate_ignored', tri.category + ': ' + title + ' (via ' + chLabel + ')');
+      const text = 'You already reported this a moment ago: request #' + dupR.id + '. We will update you here as it moves.';
+      send(from, text, u.id, dupR.id);
+      return { id: dupR.id, text, duplicate: true };
+    }
     const r = run("INSERT INTO requests(user_id,category,title,description,source) VALUES(?,?,?,?,?)", u.id, tri.category, title, body.slice(0, 2000), channel);
     const id = Number(r.lastInsertRowid);
     log(u.id, 'request', id, 'created', tri.category + ': ' + title + ' (via ' + chLabel + ')');
@@ -1027,8 +1061,12 @@ function createApp(opts = {}) {
     if (/\b(sos|emergency|fire|ambulance|gas leak|accident|intruder|break[- ]?in|robbery|burglar|assault|attack|fight|fighting|danger|trapped|injured|unconscious|threat|violence)\b|\b(help\s*(me|us|please)|please\s*help|need\s*help|someone\s*help)\b/.test(low)) {
       const etype = /\bfire\b/.test(low) ? 'fire' : /\b(theft|intruder|break|robbery|burglar)/.test(low) ? 'theft' : /\b(ambulance|injur|medical|unconscious|accident)/.test(low) ? 'medical' : /\b(fight|violen|assault|attack|threat)/.test(low) ? 'violence' : /\b(lift|elevator|trapped)\b/.test(low) ? 'lift' : 'other';
       // Flag it as a real emergency on the committee dashboard (unless this resident already has one open), not just a notification.
-      if (!one("SELECT id FROM emergencies WHERE user_id=? AND status='active' LIMIT 1", u.id)) desk.alert('emergency', Number(run("INSERT INTO emergencies(user_id,type,note,status) VALUES(?,?,?,'active')", u.id, etype, body.slice(0, 300)).lastInsertRowid));
-      for (const id of committeeIds()) notify(id, 'EMERGENCY (' + etype + ') from flat ' + u.flat + ' via ' + chLabel + ': ' + body.slice(0, 80));
+      const dupE = dupEmergency(u, etype);
+      if (dupE) log(u.id, 'emergency', dupE.id, 'duplicate_ignored', etype + ' via ' + chLabel); // same flat, same emergency within 5 minutes: no second round of alerts
+      else {
+        if (!one("SELECT id FROM emergencies WHERE user_id=? AND status='active' LIMIT 1", u.id)) desk.alert('emergency', Number(run("INSERT INTO emergencies(user_id,type,note,status) VALUES(?,?,?,'active')", u.id, etype, body.slice(0, 300)).lastInsertRowid));
+        for (const id of committeeIds()) notify(id, 'EMERGENCY (' + etype + ') from flat ' + u.flat + ' via ' + chLabel + ': ' + body.slice(0, 80));
+      }
       mark('received');
       return { replies: [reply(u, 'If this is a real emergency, call the gate/security now or use the Emergency button in the app - ' + chLabel + ' is not monitored around the clock. The committee has been alerted and it is flagged as an emergency in the portal.')], created: null };
     }

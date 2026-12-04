@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'modules_util.dart';
 
-/// Ways to pay at a counter or for an order, in the order the screens show them.
-const payments = <(String, String)>[('cash', 'Cash'), ('upi', 'UPI'), ('wallet', 'Wallet'), ('account', 'Maintenance account')];
+/// Ways to pay at a counter or for an order, in the order the screens show them. Credit (the maintenance account)
+/// was removed on 2026-12-05; 'account' keeps its label for older history only.
+const payments = <(String, String)>[('cash', 'Cash'), ('upi', 'UPI'), ('wallet', 'Wallet')];
 
-String paymentLabel(String? k) => payments.firstWhere((p) => p.$1 == k, orElse: () => (k ?? '', (k ?? '').toUpperCase())).$2;
+String paymentLabel(String? k) => k == 'account' ? 'Maintenance account' : payments.firstWhere((p) => p.$1 == k, orElse: () => (k ?? '', (k ?? '').toUpperCase())).$2;
 
 /// Wallet ledger kinds: topup, shop, laundry, refund, adjust. Top-ups add the method: "Top-up (UPI)".
 String walletTxLabel(Map<dynamic, dynamic> t) {

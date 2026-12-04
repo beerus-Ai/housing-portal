@@ -31,17 +31,17 @@
   // request lifecycle; committee dashboard, verification, broadcast, reports, monitoring), extras under "More".
   const NAV = {
     owner: [['home', 'Home', 'house'], ['raise', 'Raise a request', 'plus-circle'], ['requests', 'Track my requests', 'list-checks'], ['notices', 'Notices', 'megaphone'], ['emergency', 'Emergency', 'siren'], ['household', 'Household', 'users-three'],
-      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['parcels', 'Parcels', 'package'], ['events', 'Events', 'calendar-star'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Local businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'], ['amenities', 'Amenity booking', 'calendar-check'], ['dues', 'Maintenance dues', 'receipt'], ['waste', 'Waste collection', 'recycle'], ['gatepass', 'Visitor pass', 'qr-code'], ['vehicles', 'Vehicles', 'car'], ['parking', 'Parking', 'garage'], ['contacts', 'Contacts', 'phone-call'], ...HELP],
+      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['mywallet', 'My wallet', 'wallet'], ['parcels', 'Parcels', 'package'], ['events', 'Events', 'calendar-star'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'], ['amenities', 'Amenity booking', 'calendar-check'], ['dues', 'Maintenance dues', 'receipt'], ['waste', 'Waste collection', 'recycle'], ['gatepass', 'Visitor pass', 'qr-code'], ['vehicles', 'Vehicles', 'car'], ['parking', 'Parking', 'garage'], ['contacts', 'Contacts', 'phone-call'], ...HELP],
     tenant: [['home', 'Home', 'house'], ['raise', 'Raise a request', 'plus-circle'], ['requests', 'Track my requests', 'list-checks'], ['notices', 'Notices', 'megaphone'], ['emergency', 'Emergency', 'siren'],
-      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['parcels', 'Parcels', 'package'], ['events', 'Events', 'calendar-star'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Local businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'], ['lease', 'My lease', 'file-text'], ['amenities', 'Amenity booking', 'calendar-check'], ['dues', 'Maintenance dues', 'receipt'], ['waste', 'Waste collection', 'recycle'], ['gatepass', 'Visitor pass', 'qr-code'], ['vehicles', 'Vehicles', 'car'], ['parking', 'Parking', 'garage'], ['contacts', 'Contacts', 'phone-call'], ...HELP],
+      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['mywallet', 'My wallet', 'wallet'], ['parcels', 'Parcels', 'package'], ['events', 'Events', 'calendar-star'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'], ['lease', 'My lease', 'file-text'], ['amenities', 'Amenity booking', 'calendar-check'], ['dues', 'Maintenance dues', 'receipt'], ['waste', 'Waste collection', 'recycle'], ['gatepass', 'Visitor pass', 'qr-code'], ['vehicles', 'Vehicles', 'car'], ['parking', 'Parking', 'garage'], ['contacts', 'Contacts', 'phone-call'], ...HELP],
     family: [['home', 'Home', 'house'], ['raise', 'Raise a request', 'plus-circle'], ['requests', 'Track flat requests', 'list-checks'], ['notices', 'Notices', 'megaphone'], ['emergency', 'Emergency', 'siren'],
-      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['parcels', 'Parcels', 'package'], ['events', 'Events', 'calendar-star'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Local businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'], ['amenities', 'Amenity booking', 'calendar-check'], ['dues', 'Maintenance dues', 'receipt'], ['waste', 'Waste collection', 'recycle'], ['gatepass', 'Visitor pass', 'qr-code'], ['vehicles', 'Vehicles', 'car'], ['parking', 'Parking', 'garage'], ['contacts', 'Contacts', 'phone-call'], ...HELP],
+      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['mywallet', 'My wallet', 'wallet'], ['parcels', 'Parcels', 'package'], ['events', 'Events', 'calendar-star'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'], ['amenities', 'Amenity booking', 'calendar-check'], ['dues', 'Maintenance dues', 'receipt'], ['waste', 'Waste collection', 'recycle'], ['gatepass', 'Visitor pass', 'qr-code'], ['vehicles', 'Vehicles', 'car'], ['parking', 'Parking', 'garage'], ['contacts', 'Contacts', 'phone-call'], ...HELP],
     admin: [['dashboard', 'Dashboard', 'chart-bar'], ['approvals', 'Verification', 'user-check'], ['requests', 'Requests', 'list-checks'], ['notices', 'Broadcast', 'megaphone'], ['reports', 'Reports', 'chart-line'], ['audit', 'Monitor', 'clock-counter-clockwise'],
       ['emergencies', 'Emergencies', 'siren'], ['costs', 'Cost approvals', 'currency-inr'],
       ['users', 'Residents', 'users'], ['accounts', 'Accounts', 'user-gear'], ['bulk', 'Bulk upload', 'upload-simple'], ['settings', 'Settings', 'gear-six'], ['health', 'Upgrades and maintenance', 'heartbeat'],
-      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['parcels', 'Parcel desk', 'package'], ['events', 'Events', 'calendar-star'], ['wallets', 'Card wallets', 'wallet'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Local businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'],
-      ['amenities', 'Amenity management', 'calendar-check'], ['dues', 'Financial management', 'receipt'], ['inventory', 'Inventory management', 'package'], ['waste', 'Waste management', 'recycle'],
-      ['gate', 'Visitor management', 'shield-check'], ['cards', 'NFC gate cards', 'identification-card'], ['attendance', 'Workforce management', 'clock-user'], ['workers', 'Workers', 'hard-hat'], ['guards', 'Guards', 'identification-card'],
+      ['shop', 'Tuck shop', 'storefront'], ['laundry', 'Laundry', 't-shirt'], ['parcels', 'Parcel desk', 'package'], ['events', 'Events', 'calendar-star'], ['wallets', 'Card wallets', 'wallet'], ['carpool', 'Carpool', 'car'], ['chat', 'Chat', 'chats-circle'], ['business', 'Businesses', 'briefcase'], ['daycare', 'Daycare', 'baby'],
+      ['amenities', 'Amenities', 'calendar-check'], ['dues', 'Finance', 'receipt'], ['inventory', 'Inventory', 'package'], ['waste', 'Waste', 'recycle'],
+      ['gate', 'Visitors', 'shield-check'], ['cards', 'NFC gate cards', 'identification-card'], ['attendance', 'Workforce', 'clock-user'], ['workers', 'Workers', 'hard-hat'], ['guards', 'Guards', 'identification-card'],
       ['vehicles', 'Vehicles', 'car'], ['parking', 'Parking', 'garage'], ['leases', 'Leases', 'file-text'], ['vendors', 'Vendors', 'toolbox'], ['contacts', 'Contacts', 'phone-call'], ...HELP],
     guard: [['cards', 'Gate desk', 'identification-card'], ['gate', 'Visitor passes', 'qr-code'], ['gatelog', 'Log', 'clock-counter-clockwise'], ['parcels', 'Parcels', 'package'], ['chat', 'Chat', 'chats-circle'], ...HELP, ['profile', 'Profile', 'user-circle']],
     staff: [['myjobs', 'Assigned work', 'toolbox'], ['shift', 'Punch in and hand-over', 'clock-user'], ['inventory', 'Inventory', 'package'], ['waste', 'Waste collection', 'recycle'], ['chat', 'Chat', 'chats-circle'], ...HELP, ['profile', 'Profile', 'user-circle']],
@@ -51,11 +51,11 @@
   };
   // Menu sections. Home and the required items ('core') are plain links at the top; Administration is the
   // head/admin governance group; everything of lesser importance sits in "More", collapsed until opened.
-  const GROUPS = [['home', 'Home', 'house'], ['core', 'Daily tasks', 'list-checks'], ['admin', 'Administration', 'gear-six'], ['services', 'Services', 'storefront'], ['more', 'Modules', 'squares-four'], ['help', 'Help and support', 'question']];
+  const GROUPS = [['home', 'Home', 'house'], ['core', 'Daily tasks', 'list-checks'], ['admin', 'Administration', 'gear-six'], ['services', 'Services', 'storefront'], ['more', 'Modules', 'squares-four'], ['help', 'Help', 'question']];
   const GROUP_OF = { home: 'home', dashboard: 'home', raise: 'core', requests: 'core', notices: 'core', emergency: 'core', household: 'core', approvals: 'core', reports: 'core', audit: 'core', emergencies: 'core', costs: 'core',
     users: 'admin', accounts: 'admin', bulk: 'admin', settings: 'admin', health: 'admin', ai: 'admin', attendance: 'more',
     lease: 'more', amenities: 'more', dues: 'more', waste: 'more', inventory: 'more', gatepass: 'more', vehicles: 'more', parking: 'more', contacts: 'more', gate: 'more', guards: 'more', leases: 'more', workers: 'more', vendors: 'more',
-    cards: 'more', shop: 'services', laundry: 'services', parcels: 'services', events: 'services', carpool: 'services', chat: 'services', business: 'services', daycare: 'services', wallets: 'services', lcounter: 'services',
+    cards: 'more', shop: 'services', laundry: 'services', parcels: 'services', events: 'services', carpool: 'services', chat: 'services', business: 'services', daycare: 'services', wallets: 'services', lcounter: 'services', mywallet: 'services', walletdesk: 'services',
     help: 'help', support: 'help', profile: 'help' };
   // The required items (Requirements Document / faculty whiteboard) sit in the top bar for every role;
   // the sidebar only holds the extras.
@@ -85,12 +85,24 @@
     household: () => can('household.manage'), contacts: () => feat('contacts') && (isAdmin() || can('contacts.read')), notices: () => feat('notices') && (isAdmin() || can('notice.read')), lease: () => can('lease.view'),
     vehicles: () => feat('parking') && (isAdmin() || can('vehicle.manage')), parking: () => feat('parking') && (isAdmin() || can('parking.view')), workers: () => isAdmin(), users: () => isAdmin(), ai: () => isAdmin(),
     accounts: () => isGov(), health: () => isIT() || (isAdmin() && (!S.me.position || S.me.position === 'sysadmin')), itoverview: () => isIT(), shop: () => ['resident', 'admin', 'shop'].includes(S.me.role), laundry: () => ['resident', 'admin', 'laundry'].includes(S.me.role), parcels: () => !isIT() && !isStaff(), events: () => !isGuard() && !isIT() && !isStaff(), costs: () => isAdmin(), reports: () => isAdmin(), attendance: () => isAdmin(), inventory: () => isAdmin() || (isStaff() && dept() === 'maintenance'),
-    waste: () => !isStaff() || dept() === 'cleaning', cards: () => isGuard() || isAdmin(), wallets: () => isAdmin(), chat: () => !!S.me, business: () => ['resident', 'admin'].includes(S.me.role), daycare: () => ['resident', 'admin'].includes(S.me.role), bulk: () => isAdmin(), lcounter: () => S.me.role === 'laundry' };
+    waste: () => !isStaff() || dept() === 'cleaning', cards: () => isGuard() || isAdmin(), wallets: () => isAdmin(), chat: () => !!S.me, business: () => ['resident', 'admin'].includes(S.me.role), daycare: () => ['resident', 'admin'].includes(S.me.role), bulk: () => isAdmin(), lcounter: () => S.me.role === 'laundry',
+    mywallet: () => S.me.role === 'resident' && !!S.me.flat, walletdesk: () => !isAdmin() && S.me.role !== 'resident' && !!S.me.wallet_desk };
   const allowed = k => !PAGE_RULE[k] || PAGE_RULE[k]();
   const dept = () => (S.me && S.me.department) || 'maintenance';
-  const navFor = () => (NAV[isAdmin() ? 'admin' : flatNav() ? S.me.role : S.me.resident_type] || NAV.owner).filter(([k]) => (flatNav() && !isStaff()) || allowed(k));
+  // Wallet desk duty (wallet.js): a non-resident account the head or sysadmin assigned records wallet top-ups; the item sits before Help.
+  const withDesk = list => { if (!PAGE_RULE.walletdesk()) return list; const i = list.findIndex(([k]) => k === 'help'), at = i < 0 ? list.length : i; return [...list.slice(0, at), ['walletdesk', 'Wallet desk', 'wallet'], ...list.slice(at)]; };
+  const navFor = () => withDesk(NAV[isAdmin() ? 'admin' : flatNav() ? S.me.role : S.me.resident_type] || NAV.owner).filter(([k]) => (flatNav() && !isStaff()) || allowed(k));
   const home0 = () => isAdmin() ? 'dashboard' : isGuard() ? 'cards' : isStaff() ? 'myjobs' : isIT() ? 'itoverview' : S.me.role === 'shop' ? 'shop' : S.me.role === 'laundry' ? 'laundry' : 'home';
-  const go = (page, selId = null) => { stopScan(); S.page = page; S.selId = selId; render(); window.scrollTo(0, 0); };
+  // Staying on the same page (picking a request, a filter, "Show more") redraws only the page in place: no shell
+  // rebuild, no badge refetch, no jump to the top. Moving to another page still renders everything.
+  const go = (page, selId = null) => { const same = page === S.page && $('#page'); S.page = page; S.selId = selId; if (same) return refresh(); stopScan(); render(); window.scrollTo(0, 0); };
+  async function refresh() {
+    if (!S.me || !$('#page') || !PAGES[S.page]) return render();
+    const y = window.scrollY, keep = [...document.querySelectorAll('#page .req-list, #page .req-detail')].map(el => el.scrollTop);
+    try { await PAGES[S.page](); } catch (e) { $('#page').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    document.querySelectorAll('#page .req-list, #page .req-detail').forEach((el, i) => { if (keep[i] != null) el.scrollTop = keep[i]; });
+    window.scrollTo(0, y);
+  }
 
   // ---------- shell
   async function render() {
@@ -132,7 +144,7 @@
       <aside class="sidebar">
         <div class="side-brand side-brand-logo"><span class="side-logo">${HP.logo(44)}</span></div>
         ${nav ? `<nav aria-label="More" class="side-nav">${nav}</nav>` : ''}
-        <div class="side-meta sm">${HP.liveBadge()}<i class="side-t">${esc(todayLabel())}</i></div>
+        <div class="side-meta sm">${HP.liveBadge()}</div>
         <div class="side-tools" role="group" aria-label="Sidebar">
           <button class="btn btn-ghost side-tool" data-act="navhide" title="Hide sidebar" aria-label="Hide sidebar" aria-expanded="true">${ic('caret-double-left')}<span class="side-t">Hide sidebar</span></button></div>
         <div class="side-user"><button type="button" class="side-me" data-act="nav" data-page="profile" title="Your profile: ${esc(who)}"><span class="avatar">${esc(initials(S.me.name))}</span><span class="sm side-t side-who">${esc(S.me.name)}<span class="side-pos">${esc(sub)}</span></span></button>
@@ -165,6 +177,15 @@
       google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'center', width: Math.min(360, box.clientWidth || 360) });
     } catch (x) { const b = $('#gbtn'); if (b) { b.textContent = x.message; b.classList.add('err'); } }
   }
+  // Flat on registration: owners type it; tenants and family pick a flat that already has an approved owner.
+  let regFlats = null;
+  const flatField = () => {
+    const pick = S.regType !== 'owner' && regFlats && regFlats.length;
+    return pick ? authField('f', 'Flat', 'house', `<select class="input" id="f" name="flat" required><option value="">Choose</option>${regFlats.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select>`)
+      : authField('f', 'Flat (e.g. B-304)', 'house', '<input class="input" id="f" name="flat" required maxlength="20">');
+  };
+  const syncFlat = () => { const b = $('#fbox'); if (b) b.innerHTML = flatField(); };
+  const loadRegFlats = () => { if (regFlats) return; API.auth.registerFlats().then(r => { regFlats = (r && r.flats) || []; if (S.regType !== 'owner') syncFlat(); }).catch(() => {}); };
   function authView() {
     const login = S.mode === 'login';
     const tiles = [['owner', 'key', 'Owner', 'Holds the sale deed'], ['tenant', 'house-line', 'Tenant', 'Rent agreement'], ['family', 'users', 'Family', 'Added by owner']]
@@ -179,7 +200,7 @@
       <form id="authform" class="col" novalidate>
         ${login ? '' : `<div class="type-tiles" role="group" aria-label="I am a">${tiles}</div>
           <div class="two">${authField('n', 'Full name', 'user', '<input class="input" id="n" name="name" required maxlength="100" autocomplete="name">')}
-          ${authField('f', 'Flat (e.g. B-304)', 'house', '<input class="input" id="f" name="flat" required maxlength="20">')}</div>
+          <div id="fbox" style="display:contents">${flatField()}</div></div>
           ${authField('p', 'Mobile', 'phone', '<input class="input" id="p" name="phone" maxlength="20" autocomplete="tel" inputmode="tel">')}`}
         ${authField('e', 'Email', 'envelope-simple', '<input class="input" id="e" name="email" type="email" required autocomplete="username">')}
         ${pwField(login)}
@@ -191,6 +212,7 @@
       <p class="am-switch">${login ? 'New here?' : 'Already have an account?'} <button type="button" class="link-btn" data-act="mode">${login ? 'Join' : 'Sign in'}</button></p>
       ${login ? `<a class="am-app" href="/app/sahyadri-heights.apk" download>${ic('device-mobile')}Get the Android app<span>APK, 27 MB</span></a>` : ''}</div></div>`;
     initGoogle();
+    if (!login) loadRegFlats();
   }
 
   // ---------- helpers
@@ -200,18 +222,33 @@
   // One compact row per request: title on one line, a muted line under it, a small status tag on the right. The flat is
   // shown only to the committee (a resident's list is all their own flat).
   const reqRow = r => `<button class="list-row req-row ${S.selId === r.id ? 'on' : ''}" data-act="open" data-id="${r.id}" title="${esc(r.title)}"><span class="tile">${ic(catIcon(r.category))}</span>
-    <span class="col req-txt"><span class="req-title">${esc(r.title)}</span><span class="muted xs">${rid(r)} · ${esc(catLabel(r.category))} · ${esc(day(r.created_at))}${isAdmin() ? ' · ' + esc(r.flat) : ''}</span></span><span class="req-st">${isOpen(r) ? statusTag(r) : `<span class="tag ${r.rating ? 'tag-neutral' : 'tag-accent-2'}">${r.rating ? 'Closed' : 'To rate'}</span>`}</span></button>`; // short tags in the list; the full status is in the detail
-  // Active requests first; resolved ones folded under one line so the list stays short.
+    <span class="col req-txt"><span class="req-title">${esc(r.title)}</span><span class="muted xs">${rid(r)} · ${esc(day(r.created_at))}${isAdmin() ? ' · ' + esc(r.flat) : ''}</span></span><span class="req-st">${isOpen(r) ? statusTag(r) : `<span class="tag ${r.rating ? 'tag-neutral' : 'tag-accent-2'}">${r.rating ? 'Closed' : 'To rate'}</span>`}</span></button>`; // short tags in the list; the full status is in the detail
+  // Active requests first; resolved ones folded under one line so the list stays short. Each group shows REQ_PAGE rows
+  // at a time ("Show more" adds the next batch); the selected request is always listed.
+  const REQ_PAGE = 8;
+  const capRows = (rows, sel) => {
+    const lim = S.reqLimit || REQ_PAGE, shown = rows.slice(0, lim);
+    if (sel && rows.indexOf(sel) >= lim) shown.push(sel);
+    const left = rows.length - shown.length;
+    return shown.map(reqRow).join('') + (left > 0 ? `<button type="button" class="req-showmore" data-act="reqmore">Show ${Math.min(left, REQ_PAGE)} more<span class="muted">${left} hidden</span></button>` : '');
+  };
   const reqGroups = (reqs, sel) => {
     const act = reqs.filter(isOpen), past = reqs.filter(r => !isOpen(r));
     if (sel && !isOpen(sel)) S.showPast = true;
     const head = (label, n) => `<div class="req-group"><span>${label}</span><span class="muted">${n}</span></div>`;
-    return (act.length ? head('Active', act.length) + act.map(reqRow).join('') : '<p class="muted sm" style="margin:4px 0">Nothing open right now.</p>')
-      + (past.length ? `<button type="button" class="req-group req-toggle" data-act="reqpast" aria-expanded="${!!S.showPast}"><span>Resolved</span><span class="muted">${past.length}</span>${ic(S.showPast ? 'caret-up' : 'caret-down')}</button>${S.showPast ? past.map(reqRow).join('') : ''}` : '');
+    return (act.length ? head('Active', act.length) + capRows(act, sel) : '<p class="muted sm" style="margin:4px 0">Nothing open right now.</p>')
+      + (past.length ? `<button type="button" class="req-group req-toggle" data-act="reqpast" aria-expanded="${!!S.showPast}"><span>Resolved</span><span class="muted">${past.length}</span>${ic(S.showPast ? 'caret-up' : 'caret-down')}</button>${S.showPast ? capRows(past, sel) : ''}` : '');
   };
+  // Secondary detail sections are folded; the open/closed choice is remembered for the session (ACT-free: native <details>).
+  const fold = (key, title, body, dflt) => { const o = S.reqFold && key in S.reqFold ? S.reqFold[key] : !!dflt;
+    return `<details class="req-fold" data-fold="${key}" data-d="${dflt ? 1 : 0}" ${o ? 'open' : ''}><summary>${title}${ic('caret-down', 'req-fold-caret')}</summary><div class="req-fold-body col">${body}</div></details>`; };
   // Vendors and society staff in one picker. Values are 'v:<id>' or 's:<id>' (ACT.assign sends vendor_id or staff_id).
-  const assignOptions = (vs, staff, d) => `<option value="">Unassigned</option><optgroup label="Vendors">${vs.map(v => `<option value="v:${v.id}" ${!d.assignee_id && d.vendor_id === v.id ? 'selected' : ''}>${esc(v.name)}${v.trade ? ' · ' + esc(v.trade) : ''}</option>`).join('')}</optgroup>`
-    + (staff.length ? `<optgroup label="Society staff">${staff.map(s => `<option value="s:${s.id}" ${d.assignee_id === s.id ? 'selected' : ''}>${esc(s.name)}${s.on_shift ? ' · on shift' : ''} · ${esc(s.open_jobs || 0)} open jobs</option>`).join('')}</optgroup>` : '');
+  // A request gets a service provider (vendor) AND a society staff member who owns it. Staff are filtered by the
+  // department rule (housekeeping -> cleaning, security -> anyone, everything else -> maintenance), with their workload.
+  const staffDept = cat => (cat === 'housekeeping' ? 'cleaning' : cat === 'security' ? null : 'maintenance');
+  const vendorPick = (vs, d) => `<option value="">No service provider yet</option>${[...vs].sort((a, b) => (b.trade === d.category) - (a.trade === d.category)).map(v => `<option value="${v.id}" ${d.vendor_id === v.id ? 'selected' : ''}>${esc(v.name)}${v.trade ? ' · ' + esc(v.trade) : ''}</option>`).join('')}`;
+  const staffPick = (staff, d) => { const need = staffDept(d.category), fit = staff.filter(s => !need || (s.department || 'maintenance') === need);
+    return `<option value="">${fit.length ? 'No staff member yet' : `No ${need || ''} staff yet: add them under Accounts`}</option>${fit.map(s => `<option value="${s.id}" ${d.assignee_id === s.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.department || 'maintenance')} · ${esc(s.open_jobs || 0)} open job${s.open_jobs === 1 ? '' : 's'}${s.on_shift ? ' · on shift' : ''}</option>`).join('')}`; };
   const vendorOptions = (vs, cur) => `<option value="">Unassigned</option>${vs.map(v => `<option value="${v.id}" ${cur === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}`;
 
   const emType = k => EMERGENCY_TYPES.find(t => t[0] === k) || [k, 'warning', 'Emergency'];
@@ -242,45 +279,55 @@
           : d.rating ? `<p class="row" style="gap:6px;margin:0">${ic('star', '')}You rated this <strong>${d.rating} of 5</strong>${d.rating_comment ? ': ' + esc(d.rating_comment) : ''}.</p>` : '';
         const sv = d.ai && d.ai.vendor_id ? vendors.find(v => v.id === d.ai.vendor_id) : null;
         const chanLabel = d.source === 'whatsapp' ? ' · came in on WhatsApp' : d.source === 'telegram' ? ' · came in on Telegram' : '';
-        const aiBlock = isAdmin() && d.ai ? `<div class="callout col" style="gap:var(--space-2)"><h6 style="margin:0">${ic('sparkle')} AI suggestion${chanLabel}</h6>
-          <span>${esc(catLabel(d.ai.category))} · <strong>${esc(d.ai.priority)}</strong> priority${d.escalated_at ? ' · escalated' : ''}</span>${d.ai.summary ? `<span class="muted sm">${esc(d.ai.summary)}</span>` : ''}
-          <span class="muted xs">Suggestion only. ${esc(d.ai.source === 'llm' ? 'Written by an AI model with personal details removed.' : 'Based on keyword rules.')} The committee decides.</span></div>` : '';
+        const aiBlock = isAdmin() && d.ai ? fold('ai', `${ic('sparkle')}AI suggestion<span class="muted">${esc(d.ai.priority)} priority${d.escalated_at ? ' · escalated' : ''}</span>`,
+          `<span>${esc(catLabel(d.ai.category))} · <strong>${esc(d.ai.priority)}</strong> priority${d.escalated_at ? ' · escalated' : ''}${esc(chanLabel)}</span>${d.ai.summary ? `<span class="muted sm">${esc(d.ai.summary)}</span>` : ''}
+          <span class="muted xs">Suggestion only. ${esc(d.ai.source === 'llm' ? 'Written by an AI model with personal details removed.' : 'Based on keyword rules.')} The committee decides.</span>`) : '';
         // One-click suggested action the committee approves or dismisses.
         const actLabel = d.ai && d.ai.action === 'register_vehicle' ? 'Register the vehicle described in this request for Flat ' + esc(d.flat)
           : d.ai && d.ai.action === 'assign_vendor' && sv && !d.vendor_id && !d.assignee_id ? 'Assign <strong>' + esc(sv.name) + '</strong> to this request' : '';
         const actionBlock = isAdmin() && d.ai && d.ai.action && d.status !== 'closed' && actLabel ? `<div class="soft-card col" style="gap:var(--space-2);border:1px solid var(--color-accent-400)"><h6 style="margin:0">${ic('magic-wand')} Suggested action</h6>
           <p style="margin:0">${actLabel}</p><div class="row"><button class="btn btn-primary" data-act="aiaction" data-id="${d.id}">${ic('check')}Approve</button><button class="btn btn-ghost" data-act="aidismiss" data-id="${d.id}">Dismiss</button></div>
           <span class="muted xs">Nothing happens until you approve.</span></div>` : '';
-        const adminBlock = isAdmin() && d.status !== 'closed' ? `<div class="soft-card col"><h6 style="margin:0">Committee</h6><div class="row"><div class="field grow"><label for="vs">Assign a vendor or staff member</label><select class="input" id="vs">${assignOptions(vendors, staff, d)}</select></div>
-            <button class="btn btn-secondary" data-act="assign" data-id="${d.id}" style="align-self:flex-end">Assign</button></div>
+        const adminBlock = isAdmin() && d.status !== 'closed' ? `<div class="soft-card col"><h6 style="margin:0">Committee</h6>
+            <div class="two"><div class="field"><label for="vs">Service provider</label><select class="input" id="vs">${vendorPick(vendors, d)}</select></div>
+            <div class="field"><label for="ss">Society staff (owns the job)</label><select class="input" id="ss">${staffPick(staff, d)}</select></div></div>
+            <div class="row"><button class="btn btn-secondary" data-act="assign" data-id="${d.id}" data-v="${d.vendor_id || 0}" data-s="${d.assignee_id || 0}">${ic('user-plus')}Save assignment</button>${d.vendor_id && !d.assignee_id ? `<span class="muted sm">${ic('warning')} Add a staff member so the job shows on their task list.</span>` : ''}</div>
             ${d.work_done_at ? `<p class="callout" style="margin:0">${ic('check-circle')} ${esc(d.assignee_name || 'Staff')} marked the work done on ${esc(stamp(d.work_done_at))}. Check it, then mark it resolved.</p>` : ''}
             <div class="row">${next.map(s => `<button class="btn btn-primary" data-act="move" data-id="${d.id}" data-s="${s}">${s === 'closed' ? 'Mark resolved' : 'Start work'}</button>`).join('')}</div></div>` : '';
         // Cost: the estimate (committee or the assigned staff), and the head's decision when it is over the approval limit.
         const pendingCost = d.cost_status === 'pending';
-        const costBlock = isAdmin() || d.est_cost != null ? `<div class="soft-card col" style="gap:var(--space-2)"><h6 style="margin:0">${ic('currency-inr')} Cost</h6>
+        const costBlock = isAdmin() || d.est_cost != null ? fold('cost', `${ic('currency-inr')}Cost<span class="muted">${d.est_cost != null ? (pendingCost ? 'awaiting approval' : 'estimated') : 'no estimate'}</span>`, `
             ${d.est_cost != null ? `<span>${costTag(d)}</span>${d.cost_note ? `<span class="muted sm" style="white-space:pre-line">${esc(d.cost_note)}</span>` : ''}` : '<span class="muted sm">No cost estimate yet.</span>'}
             ${isAdmin() && pendingCost ? (isGov() ? `<form class="costdec col" data-id="${d.id}" style="gap:var(--space-2)"><div class="field"><label for="cdn${d.id}">Note for the decision (optional)</label><input class="input" id="cdn${d.id}" name="note" maxlength="300"></div>
               <div class="row"><button class="btn btn-primary" name="decision" value="approve">${ic('check')}Approve cost</button><button class="btn btn-secondary" name="decision" value="reject">${ic('x')}Reject cost</button></div></form>`
               : '<span class="muted sm">Waiting for the head of committee to approve. Work cannot start or close until then.</span>') : ''}
             ${isAdmin() && d.status !== 'closed' ? `<form class="estform row" data-id="${d.id}" style="align-items:flex-end"><div class="field"><label for="ea${d.id}">${d.est_cost != null ? 'Change estimate' : 'Add estimate'} (₹)</label><input class="input" id="ea${d.id}" name="amount" type="number" min="0" step="1" required inputmode="numeric" style="max-width:180px"></div>
-              <div class="field grow"><label for="en${d.id}">Note</label><input class="input" id="en${d.id}" name="note" maxlength="300" placeholder="What the money is for"></div><button class="btn btn-secondary">Save estimate</button></form>` : ''}</div>` : '';
+              <div class="field grow"><label for="en${d.id}">Note</label><input class="input" id="en${d.id}" name="note" maxlength="300" placeholder="What the money is for"></div><button class="btn btn-secondary">Save estimate</button></form>` : ''}`, isAdmin() && pendingCost) : ''; // a cost waiting for the head opens itself
         const reopenBlock = d.can_reopen ? `<form class="reopenform soft-card col" data-id="${d.id}" style="gap:var(--space-2)"><h6 style="margin:0">${ic('arrow-counter-clockwise')} Not fixed?</h6>
             <div class="field"><label for="ro${d.id}">What is still wrong</label><textarea class="input" id="ro${d.id}" name="reason" required maxlength="500" placeholder="e.g. The tap started dripping again"></textarea></div>
             <div class="row"><button class="btn btn-secondary">${ic('arrow-counter-clockwise')}Reopen request</button><span class="muted sm">You can reopen within 7 days of it being resolved.</span></div></form>` : '';
         const showUpdates = ups.length || d.assignee_id;
-        const updatesBlock = showUpdates ? `<div class="col" style="gap:var(--space-2)"><h6 style="margin:0">Job updates</h6>${updatesList(d.id, ups)}</div>` : '';
-        const assigned = d.assignee_name ? `${d.assignee_name} (society staff)` : d.vendor_name || 'Not yet assigned';
+        const updatesBlock = showUpdates ? fold('updates', `${ic('chat-text')}Job updates<span class="muted">${ups.length}</span>`, updatesList(d.id, ups)) : '';
+        const historyBlock = fold('history', `${ic('clock-counter-clockwise')}History<span class="muted">${d.history.length}</span>`, d.history.map(h => `<div class="hist"><span class="muted">${esc(stamp(h.created_at))}</span><span><strong style="font-weight:600">${esc(h.action.replace('_', ' '))}</strong> ${esc(h.detail || '')} — ${esc(h.actor || 'system')}</span></div>`).join(''));
+        const photoBlock = d.has_photo ? fold('photo', `${ic('camera')}Photo attached by resident`, `<img class="photo req-photo" alt="Photo attached by resident" src="${API.requests.photoUrl(d.id)}">`) : '';
+        const assigned = [d.vendor_name, d.assignee_name ? `${d.assignee_name} (staff)` : ''].filter(Boolean).join(' + ') || 'Not yet assigned';
         const jobState = d.assignee_id ? (d.work_done_at ? 'Work done ' + stamp(d.work_done_at) : d.accepted_at ? 'Taken up ' + stamp(d.accepted_at) : 'Not taken up yet') : '';
-        detail = `<span class="kicker">${rid(d)} · ${esc(catLabel(d.category))} · Flat ${esc(d.flat)}${d.reopen_count ? ` · reopened ${esc(d.reopen_count)}×` : ''}</span><h1 style="max-width:none">${esc(d.title)}</h1>${stepper(d, d.history)}
-          <div class="lead" style="gap:var(--space-6)"><div class="col"><div class="row" style="gap:var(--space-6);font-size:14px"><div class="col" style="gap:2px"><span class="muted xs">Assigned to</span><span>${esc(assigned)}</span>${jobState ? `<span class="muted xs">${esc(jobState)}</span>` : ''}</div>
-          <div class="col" style="gap:2px"><span class="muted xs">Raised by</span><span>${esc(d.resident_name)}</span></div><div class="col" style="gap:2px"><span class="muted xs">Raised</span><span>${esc(stamp(d.created_at))}</span></div>${d.est_cost != null ? `<div class="col" style="gap:2px"><span class="muted xs">Cost</span><span>${costTag(d)}</span></div>` : ''}</div>
-          <p style="font-size:17px;margin:0;white-space:pre-line">${esc(d.description)}</p>${rateBlock}${reopenBlock}${aiBlock}${actionBlock}${adminBlock}${costBlock}${updatesBlock}
-          <div class="col" style="gap:var(--space-2)"><h6 style="margin:0">History</h6>${d.history.map(h => `<div class="hist"><span class="muted">${esc(stamp(h.created_at))}</span><span><strong style="font-weight:600">${esc(h.action.replace('_', ' '))}</strong> ${esc(h.detail || '')} — ${esc(h.actor || 'system')}</span></div>`).join('')}</div></div>
-          <figure style="margin:0">${d.has_photo ? `<img class="photo" style="height:240px;border-radius:14px" alt="Photo attached by resident" src="${API.requests.photoUrl(d.id)}">` : `<div style="height:240px;border-radius:14px;overflow:hidden">${photoSlot('No photo attached', 'camera')}</div>`}<figcaption class="muted sm">Photo attached by resident</figcaption></figure></div>`;
+        // At a glance: what it is, where it stands, who has it, and the one thing to do next. Everything else is folded.
+        detail = `<span class="kicker">${rid(d)} · ${esc(catLabel(d.category))} · Flat ${esc(d.flat)}${d.reopen_count ? ` · reopened ${esc(d.reopen_count)}×` : ''}</span><h1 class="req-h1">${esc(d.title)}</h1>${stepper(d, d.history)}
+          <div class="req-meta"><div class="col"><span class="muted xs">Assigned to</span><span>${esc(assigned)}</span>${jobState ? `<span class="muted xs">${esc(jobState)}</span>` : ''}</div>
+          <div class="col"><span class="muted xs">Raised</span><span>${esc(d.resident_name)} · ${esc(day(d.created_at))}</span></div>${d.est_cost != null ? `<div class="col"><span class="muted xs">Cost</span><span>${costTag(d)}</span></div>` : ''}</div>
+          <p class="req-desc">${esc(d.description)}</p>${rateBlock}${reopenBlock}${actionBlock}${adminBlock}
+          <div class="req-folds">${aiBlock}${costBlock}${updatesBlock}${photoBlock}${historyBlock}</div>`;
         S.selId = d.id;
       }
-      const filter = isAdmin() ? `<div class="row"><select class="input" id="fs" style="width:auto" aria-label="Filter by status"><option value="">Any status</option>${['open', 'assigned', 'in_progress', 'closed'].map(s => `<option value="${s}" ${S.filter === s ? 'selected' : ''}>${s.replace('_', ' ')}</option>`).join('')}</select><span class="row" style="gap:4px">${HP.CATS.map(([k, l]) => `<button type="button" class="tag ${S.catFilter === k ? 'tag-accent' : 'tag-outline'} link-btn" style="text-decoration:none;color:inherit" data-act="catfilter" data-c="${k}">${esc(l)}</button>`).join('')}${['telegram', 'whatsapp'].map(c => `<button type="button" class="tag ${S.srcFilter === c ? 'tag-accent' : 'tag-outline'} link-btn" style="text-decoration:none;color:inherit" data-act="srcfilter" data-src="${c}" data-count="0">Via ${c === 'telegram' ? 'Telegram' : 'WhatsApp'}</button>`).join('')}</span>${S.catFilter ? `<button class="tag tag-accent link-btn" style="text-decoration:none;color:inherit" data-act="clearcat">${esc(catLabel(S.catFilter))} ✕</button>` : ''}${srcName ? `<button class="tag tag-accent link-btn" style="text-decoration:none;color:inherit" data-act="clearsrc">Via ${esc(srcName)} ✕</button>` : ''}<a href="${API.admin.exportUrl}">Export CSV</a></div>` : '';
-      page(`<div class="split"><div class="col" style="gap:var(--space-1)"><h2 style="margin-bottom:var(--space-3)">${heading}</h2>${filter}${reqs.length ? reqGroups(reqs, sel) : '<p class="muted">No requests.</p>'}</div><div class="col" style="gap:var(--space-4)">${detail}</div></div>`);
+      // Filters stay behind one button; what is applied shows as chips you can clear with one click.
+      const nOn = (S.filter ? 1 : 0) + (S.catFilter ? 1 : 0) + (srcName ? 1 : 0);
+      const filter = isAdmin() ? `<div class="req-tools"><button type="button" class="btn btn-ghost req-ftoggle" data-act="reqfilters" aria-expanded="${!!S.showFilters}">${ic('funnel-simple')}Filters${nOn ? `<span class="tag tag-accent">${nOn}</span>` : ''}${ic(S.showFilters ? 'caret-up' : 'caret-down')}</button>`
+        + `${S.filter ? `<button type="button" class="tag tag-accent link-btn req-chip" data-act="clearstatus" aria-label="Clear status filter">${esc(S.filter.replace('_', ' '))} ✕</button>` : ''}${S.catFilter ? `<button type="button" class="tag tag-accent link-btn req-chip" data-act="clearcat">${esc(catLabel(S.catFilter))} ✕</button>` : ''}${srcName ? `<button type="button" class="tag tag-accent link-btn req-chip" data-act="clearsrc">Via ${esc(srcName)} ✕</button>` : ''}<a class="req-export" href="${API.admin.exportUrl}">${ic('download-simple')}CSV</a></div>`
+        + (S.showFilters ? `<div class="req-filters"><div class="field"><label for="fs">Status</label><select class="input" id="fs"><option value="">Any status</option>${['open', 'assigned', 'in_progress', 'closed'].map(s => `<option value="${s}" ${S.filter === s ? 'selected' : ''}>${s.replace('_', ' ')}</option>`).join('')}</select></div>`
+          + `<span class="muted xs">Category</span><span class="req-chips">${HP.CATS.map(([k, l]) => `<button type="button" class="tag ${S.catFilter === k ? 'tag-accent' : 'tag-outline'} link-btn req-chip" data-act="catfilter" data-c="${esc(k)}">${esc(l)}</button>`).join('')}</span>`
+          + `<span class="muted xs">Came in on</span><span class="req-chips">${['telegram', 'whatsapp'].map(c => `<button type="button" class="tag ${S.srcFilter === c ? 'tag-accent' : 'tag-outline'} link-btn req-chip" data-act="srcfilter" data-src="${c}" data-count="0">Via ${c === 'telegram' ? 'Telegram' : 'WhatsApp'}</button>`).join('')}</span></div>` : '') : '';
+      page(`<div class="split req-page"><div class="col req-list"><h2 class="req-h2">${heading}<span class="muted">${reqs.length}</span></h2>${filter}${reqs.length ? reqGroups(reqs, sel) : '<p class="muted">No requests.</p>'}</div><div class="col req-detail">${detail}</div></div>`);
     },
 
     async raise() {
@@ -531,10 +578,13 @@
     evagain: async () => { try { const r = await HP.api('POST', '/api/verify-email/resend', { email: S.regDone && S.regDone.email }); toast(r.message); } catch (x) { toast(x.message, 'error'); } },
     evresend: async el => { try { const r = await HP.api('POST', `/api/admin/users/${el.dataset.id}/verify-email`); toast(r.result === 'sent' ? 'A new confirmation link was sent' : 'No email could be sent right now'); } catch (x) { toast(x.message, 'error'); } },
     reqpast: () => { S.showPast = !S.showPast; render(); },
+    reqmore: () => { S.reqLimit = (S.reqLimit || REQ_PAGE) + REQ_PAGE; refresh(); },
+    reqfilters: () => { S.showFilters = !S.showFilters; refresh(); },
+    clearstatus: () => { S.filter = ''; refresh(); },
     catfilter: el => { S.catFilter = el.dataset.c; S.srcFilter = ''; S.filter = ''; go('requests'); }, // a category card means all not-yet-closed work in that category
-    clearcat: () => { S.catFilter = ''; S.filter = ''; render(); },
+    clearcat: () => { S.catFilter = ''; S.filter = ''; refresh(); },
     srcfilter: el => { try { localStorage.setItem('hp.seen.' + el.dataset.src, el.dataset.count || '0'); } catch {} S.srcFilter = el.dataset.src; S.catFilter = ''; S.filter = ''; S.selId = null; go('requests'); }, // a "Via WhatsApp/Telegram" card lists requests from that channel
-    clearsrc: () => { S.srcFilter = ''; render(); },
+    clearsrc: () => { S.srcFilter = ''; refresh(); },
     lease: el => { S.leaseId = Number(el.dataset.id); render(); },
     navpos: () => { S.nav.pos = S.nav.pos === 'top' ? 'side' : 'top'; saveNav(); applyNav(); },
     navhide: () => { S.nav.hidden = !S.nav.hidden; saveNav(); applyNav(); if (!S.nav.hidden) { const f = document.querySelector('.side-link.on'); if (f) f.focus(); } },
@@ -548,15 +598,16 @@
     logout: async () => { stopScan(); await API.auth.logout(); S.me = null; S.mode = 'login'; render(); },
     pwtoggle: el => { const i = document.getElementById('pw'); if (!i) return; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.setAttribute('aria-pressed', String(show)); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); el.innerHTML = ic(show ? 'eye-slash' : 'eye'); i.focus(); },
     mode: el => { if (el && el.getAttribute('role') === 'tab' && el.classList.contains('on')) return; S.mode = S.mode === 'login' ? 'register' : 'login'; render(); },
-    regtype: el => { S.regType = el.dataset.t; document.querySelectorAll('[data-act=regtype]').forEach(b => b.classList.toggle('on', b === el)); },
+    regtype: el => { const was = S.regType; S.regType = el.dataset.t; document.querySelectorAll('[data-act=regtype]').forEach(b => b.classList.toggle('on', b === el)); if ((was === 'owner') !== (S.regType === 'owner')) syncFlat(); },
     rtype: el => { S.rtype = el.dataset.t; document.querySelectorAll('[data-act=rtype]').forEach(b => b.classList.toggle('on', b === el)); },
     cat: el => { S.cat = el.dataset.c; document.querySelectorAll('[data-act=cat]').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); },
     rate: async el => { await API.requests.rate(S.selId, Number(el.dataset.n)); toast('Thanks for rating. Request closed.'); render(); },
     assign: async el => {
-      const v = $('#vs').value; if (!v) return toast('Choose a vendor or a staff member', 'error');
-      if (v.startsWith('s:')) await RAPI.requests.assignStaff(el.dataset.id, Number(v.slice(2)));
-      else await API.requests.assign(el.dataset.id, Number(v.replace(/^v:/, '')));
-      toast('Assigned'); render();
+      const v = $('#vs').value, s = $('#ss').value; if (!v && !s) return toast('Choose a service provider and a staff member', 'error');
+      const done = [];
+      if (v && Number(v) !== Number(el.dataset.v || 0)) { await API.requests.assign(el.dataset.id, Number(v)); done.push('service provider'); }
+      if (s && Number(s) !== Number(el.dataset.s || 0)) { await RAPI.requests.assignStaff(el.dataset.id, Number(s)); done.push('staff member'); }
+      toast(done.length ? 'Assigned ' + done.join(' and ') : 'No change'); render();
     },
     aiaction: async el => { try { const r = await API.requests.aiAction(el.dataset.id); toast(r.plate ? 'Registered ' + r.plate : r.vendor ? 'Assigned ' + r.vendor : 'Done'); } catch (e) { toast(e.message, 'error'); } render(); },
     aidismiss: async el => { try { await API.requests.aiDismiss(el.dataset.id); toast('Suggestion dismissed'); } catch (e) { toast(e.message, 'error'); } render(); },
@@ -609,9 +660,10 @@
     },
   };
   document.addEventListener('click', guard(async e => { const el = e.target.closest('[data-act]'); if (el && ACT[el.dataset.act]) { e.preventDefault(); await ACT[el.dataset.act](el); } }));
+  document.addEventListener('toggle', e => { const d = e.target, k = d && d.dataset && d.dataset.fold; if (!k) return; S.reqFold = S.reqFold || {}; if (!(k in S.reqFold) && d.open === (d.dataset.d === '1')) return; S.reqFold[k] = d.open; }, true); // only the user's own choices, not the initial render
   document.addEventListener('change', guard(async e => {
     const t = e.target;
-    if (t.id === 'fs') { S.filter = t.value; return render(); }
+    if (t.id === 'fs') { S.filter = t.value; return refresh(); }
     if (t.id === 'photo') { S.photo = t.files[0] || null; $('#pn').textContent = S.photo ? S.photo.name : 'JPG, PNG or WebP, up to 5 MB';
       const old = $('#drop img'); if (old) old.remove(); if (S.photo) { const img = document.createElement('img'); img.alt = 'Selected photo'; img.src = URL.createObjectURL(S.photo); $('#drop').prepend(img); } return; }
     if (t.dataset.change === 'assign') { if (!t.value) return; await API.requests.assign(t.dataset.id, Number(t.value)); toast('Assigned'); render(); }
@@ -631,13 +683,13 @@
       fd.set('category', S.cat); fd.set('title', d.title);
       fd.set('description', [d.where ? 'Where: ' + d.where : '', d.description].filter(Boolean).join('\n'));
       if (S.photo) fd.set('photo', S.photo);
-      const r = await API.requests.create(fd); S.photo = null; toast('Request ' + rid({ id: r.id }) + ' raised'); go('requests', r.id);
+      const r = await API.requests.create(fd); S.photo = null; toast(r.duplicate ? 'Already reported: ' + rid({ id: r.id }) + ' is open from your flat. No duplicate was created.' : 'Request ' + rid({ id: r.id }) + ' raised'); go('requests', r.id);
     } else if (f.id === 'hhform') {
       d.consent = f.consent.checked; d.resident_type = S.rtype;
       await API.household.add(d); toast('Sent to the committee for approval'); render();
     } else if (f.id === 'leaseform') { await API.admin.setLease(f.dataset.id, d); toast('Lease saved. Tenant notified.'); render();
     } else if (f.id === 'nform') { await API.notices.create(d); toast('Posted. Residents notified.'); render(); }
-    else if (f.id === 'emform') { await API.emergencies.raise(S.emType, (d.note || '').trim()); S.emType = null; toast('Alert sent. The committee has been notified.'); render(); }
+    else if (f.id === 'emform') { const er = await API.emergencies.raise(S.emType, (d.note || '').trim()); S.emType = null; toast(er && er.duplicate ? 'Already alerted: this emergency was reported from your flat a moment ago. The committee is on it.' : 'Alert sent. The committee has been notified.'); render(); }
     else if (f.id === 'cform') { try { await API.contacts.create(d); toast('Contact added'); render(); } catch (x) { $('#cerr').textContent = x.message; } }
     else if (f.classList.contains('veform')) { try { await API.vendors.update(f.dataset.id, d); S.editVendor = null; S.vErr = ''; toast('Vendor saved'); } catch (x) { S.vErr = x.message; } render(); }
     else if (f.id === 'gpform') { try { const r = await API.gate.pass({ visitor_name: (d.visitor_name || '').trim(), purpose: (d.purpose || '').trim(), valid_from: new Date(d.valid_from).toISOString(), valid_until: new Date(d.valid_until).toISOString() }); S.gpSel = r.id; S.gpNew = r; S.gpCancel = null; toast('Gate pass created'); render(); } catch (x) { $('#gperr').textContent = x.message; } }
@@ -658,6 +710,7 @@
     if (['settings', 'guards', 'users', 'vehicles', 'parking', 'workers', 'support', 'shift', 'accounts', 'health', 'profile'].includes(S.page)) return; // unsaved toggles and inline forms must not be wiped
     if (window.HPWeb.noRedraw && window.HPWeb.noRedraw()) return; // e.g. a job-update form is open on My jobs
     if (S.page === 'gate') return refreshGateLog(); // never redraw the gate page: it would wipe the typed code and the result card
+    if (S.page === 'reports' && window.HPWeb.drawTrends) return window.HPWeb.drawTrends(); // charts redraw in place with the new numbers
     const pg = $('#page'), top = pg ? pg.scrollTop : 0;
     await render();
     const np = $('#page'); if (np) np.scrollTop = top;

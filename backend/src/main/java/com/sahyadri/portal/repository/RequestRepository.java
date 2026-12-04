@@ -19,6 +19,12 @@ public class RequestRepository {
         this.db = db;
     }
 
+    /** Open requests of this user or flat in a category since a time (duplicate guard), newest first. */
+    public List<Map<String, Object>> recentOpen(long userId, String flat, String category, java.time.LocalDateTime since) {
+        return db.list("SELECT r.id, r.title FROM requests r JOIN users x ON x.id=r.user_id WHERE r.category=? AND r.status<>'closed'"
+                + " AND (r.user_id=? OR (x.flat=? AND x.flat<>'')) AND r.created_at >= ? ORDER BY r.id DESC", category, userId, flat == null ? "" : flat, since);
+    }
+
     public long insert(long userId, String category, String title, String description, String photo) {
         return insert(userId, category, title, description, photo, "app");
     }

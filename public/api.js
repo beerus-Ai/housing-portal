@@ -11,6 +11,7 @@ window.API = (() => {
       login: (email, password) => call('POST', '/api/login', { email, password }),
       logout: () => call('POST', '/api/logout'),
       register: body => call('POST', '/api/register', body),
+      registerFlats: () => call('GET', '/api/register/flats'), // { flats: ['A-101', ...] } flats with an approved owner; public, codes only
       pulse: () => call('GET', '/api/pulse'), // { v: version string, a: { rq, ru, em, em_on }, chat_unread: unread chat messages } sound cues: newest request/order id, newest urgent or security request id, newest active emergency id, active emergency count
       google: credential => call('POST', '/api/auth/google', { credential }), // Google Identity Services ID token; signs in an EXISTING approved account matched by verified email
       // login and google answer { needs_2fa: true } (not signed in yet) for a user with two-factor on; see docs/auth-api.md
@@ -38,7 +39,7 @@ window.API = (() => {
       aiAction: id => call('POST', `/api/requests/${encodeURIComponent(id)}/ai-action`), // approve the suggested action -> { ok, action, plate?|vendor? }
       aiDismiss: id => call('POST', `/api/requests/${encodeURIComponent(id)}/ai-action/dismiss`), // { ok }
       get: rid => call('GET', `/api/requests/${id(rid)}`),
-      create: formData => call('POST', '/api/requests', formData), // multipart: category, title, description, photo
+      create: formData => call('POST', '/api/requests', formData), // multipart: category, title, description, photo. 201 {id}; 200 {id, duplicate: true} when the same flat raised a matching open request (same category, same or contained title) in the last 5 minutes
       photoUrl: rid => `/api/requests/${id(rid)}/photo`,
       assign: (rid, vendorId) => call('POST', `/api/requests/${id(rid)}/assign`, { vendor_id: vendorId }),
       setStatus: (rid, status, note) => call('POST', `/api/requests/${id(rid)}/status`, { status, note }),
@@ -62,7 +63,7 @@ window.API = (() => {
     },
     emergencies: {
       list: () => call('GET', '/api/emergencies'), // resident: own flat; committee: all. [{ id, type, note, status: 'active'|'resolved', flat, user_name, created_at, resolved_at }]
-      raise: (type, note) => call('POST', '/api/emergencies', { type, note }),
+      raise: (type, note) => call('POST', '/api/emergencies', { type, note }), // 201 {id}; 200 {id, duplicate: true} when the same flat raised the same type, still active, in the last 5 minutes (no second alert)
       resolve: eid => call('POST', `/api/emergencies/${id(eid)}/resolve`),
     },
     contacts: {
@@ -165,13 +166,21 @@ window.API = (() => {
       flat: f => call('GET', `/api/admin/wallets/${id(f)}`), // committee: same shape as mine()
       topup: body => call('POST', '/api/admin/wallet/topup', body), // committee: { flat? | serial?, amount (1..50000), method: 'cash'|'upi', reference? } -> 201 { flat, balance, tx_id }; 404 unknown card
       adjust: body => call('POST', '/api/admin/wallet/adjust', body), // head or sysadmin: { flat, amount (±, not 0), note } -> 201 { flat, balance }; 409 if it would go below 0
+      // Wallet desk (2026-12-05, Node only): deposits are cash or UPI handed over in person, recorded by the committee or by a
+      // non-resident account the head or sysadmin assigned (users.wallet_desk; GET /api/me has wallet_desk: true). No adjust.
+      deskPeople: () => call('GET', '/api/admin/wallet-desk'), // committee: [{ id, name, email, role, position, department, wallet_desk }] approved non-resident accounts, on duty first
+      deskAssign: (uid, on) => call('PUT', `/api/admin/users/${id(uid)}/wallet-desk`, { on: !!on }), // head or sysadmin: -> { id, name, …, wallet_desk }; 400 for a resident; audited wallet_desk_assigned/_removed
+      deskAll: () => call('GET', '/api/wallet-desk/wallets'), // committee or wallet desk: same as all()
+      deskFlat: f => call('GET', `/api/wallet-desk/wallets/${id(f)}`), // committee or wallet desk: same as flat()
+      deskTopup: body => call('POST', '/api/wallet-desk/topup', body), // committee or wallet desk: same body and rules as topup(); audit names the desk person
+      deskLookup: serial => call('POST', '/api/wallet-desk/lookup', { serial }), // committee or wallet desk: { name, flat, wallet: { balance } }; 400 not a resident card, 404 unknown, 403 frozen
     },
     card: {
       me: () => call('GET', '/api/me/card'), // { cards: [{ id, serial, frozen, created_at }], frozen, wallet: { balance }|null, money, activity: [{ at, kind (… 'wallet'), icon, text, amount }] }
       freeze: frozen => call('POST', '/api/me/card/freeze', { frozen: !!frozen }), // any signed-in user with an active card -> { frozen }
       lookup: serial => call('POST', '/api/card/lookup', { serial }), // guard, committee, shop, laundry: { id, name, role, flat, department, frozen, wallet: { balance }|null, credit: { used, limit }|null, parcels_waiting: n|null }; 404 unknown, 403 frozen or not approved
       shopCard: serial => call('POST', '/api/shop/card', { serial }), // shop: { name, flat, credit_used, credit_limit, wallet_balance }
-      shopCounter: body => call('POST', '/api/shop/counter', body), // shop: { serial, items: [{ id, qty }], payment: 'cash'|'upi'|'account'|'wallet' } -> 201 { id, total, payment, name, flat }; 409 short wallet
+      shopCounter: body => call('POST', '/api/shop/counter', body), // shop: { serial, items: [{ id, qty }], payment: 'cash'|'upi'|'wallet' } -> 201 { id, total, payment, name, flat }; 409 short wallet; 400 'Choose cash, UPI or wallet' (credit was removed 2026-12-05)
       laundryCounter: body => call('POST', '/api/laundry/counter', body), // laundry: { serial, lines: [{ item: rateId, qty }], payment } -> 201 { id, total, payment, name, flat } (order is picked_up today)
       parcels: serial => call('GET', `/api/parcels/card/${id(serial)}`), // guard, staff, committee: waiting parcels of the card's flat [{ id, flat, carrier, note, status, created_at, logged_by_name }]
       collectParcel: (pid, serial) => call('POST', `/api/parcels/${id(pid)}/collect`, { serial }), // guard, committee: 409 'This card is not from flat X'
