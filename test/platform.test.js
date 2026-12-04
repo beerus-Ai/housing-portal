@@ -18,7 +18,14 @@ async function boot(extra = {}) {
     dbFile: path.join(dir, 'portal.db'), uploadDir: path.join(dir, 'up'), platformDb: path.join(dir, 'platform.db'),
     tenantsDir: path.join(dir, 'tenants'), owner: OWNER, noTimers: true, mailer: async () => true, ...extra,
   });
-  const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  // fetch() refuses a few "bad ports" (WHATWG fetch spec); if the OS hands one out, listen again.
+  const BAD = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+  let server;
+  for (;;) {
+    server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+    if (!BAD.has(server.address().port)) break;
+    server.close();
+  }
   servers.push(server);
   return { app, dir, base: `http://localhost:${server.address().port}` };
 }

@@ -1,8 +1,8 @@
 // Front-end API layer: the single place that knows the server's URLs. Both apps call API.* and never build URLs themselves.
 // Every method returns parsed JSON and throws Error(message) (with .status) on failure. Loaded after common.js.
-// Paths are written as '/api/...'; HP.api prefixes the society's base path (NerdiQ: '/s/<slug>', or '' for Sahyadri
+// Paths below start at the API root; HP.api prefixes the society's base path (NerdiQ: '/s/<slug>', or '' for Sahyadri
 // Heights at '/'), and URL helpers (photoUrl, exportUrl) include HP.base. The platform owner console API
-// (/api/nerdiq/*) is deliberately not part of this client: see docs/saas-platform.md.
+// (nerdiq routes) is deliberately not part of this client: see docs/saas-platform.md.
 window.API = (() => {
   const call = HP.api;
   const qs = p => { const e = Object.entries(p || {}).filter(([, v]) => v !== '' && v != null); return e.length ? '?' + new URLSearchParams(e) : ''; };
