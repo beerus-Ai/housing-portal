@@ -1,4 +1,4 @@
-// Finance integration (cross-module): tuck shop, shop counter by card, laundry, the flat wallet, the read-only credit view,
+// Finance integration (cross-module): tuck shop, shop counter by card, laundry, each person's own wallet, the read-only credit view,
 // maintenance dues, committee payments, dashboards (/api/modules/summary) and the community card money block (/api/me/card).
 // Every rupee figure is cross-checked between endpoints. Contracts: docs/services-api.md, docs/modules-api.md, docs/nfc-api.md.
 const test = require('node:test');
@@ -89,7 +89,7 @@ test('tuck shop: delivery vs pickup, cash/upi/wallet; credit is refused; committ
     const acc = await a('POST', '/api/shop/orders', { items: [{ id: rice, qty: 2 }, { id: milk, qty: 1 }], fulfilment: 'pickup', payment: 'account' });
     assert.equal(acc.status, 400); assert.equal(acc.body.error, REFUSED);
 
-    assert.equal((await t.admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 733.33, method: 'upi' })).status, 201);
+    assert.equal((await t.admin('POST', '/api/admin/wallet/topup', { user_id: a.id, amount: 733.33, method: 'upi' })).status, 201);
     const cash = await a('POST', '/api/shop/orders', { items: [{ id: rice, qty: 1 }], fulfilment: 'delivery', payment: 'cash' });
     const upi = await a('POST', '/api/shop/orders', { items: [{ id: milk, qty: 3 }], fulfilment: 'pickup', payment: 'upi' });
     const wal = await a('POST', '/api/shop/orders', { items: [{ id: rice, qty: 2 }, { id: milk, qty: 1 }], fulfilment: 'pickup', payment: 'wallet' });
@@ -164,7 +164,7 @@ test('cancel rules: a placed order is cancelled with stock back and the wallet r
   try {
     const a = await t.resident('a@x.test', 'A-1');
     const { shop, rice } = await setupShop(t);
-    await t.admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 1000, method: 'cash' });
+    await t.admin('POST', '/api/admin/wallet/topup', { user_id: a.id, amount: 1000, method: 'cash' });
     const o1 = (await a('POST', '/api/shop/orders', { items: [{ id: rice, qty: 2 }], payment: 'wallet' })).body;
     assert.equal((await a('GET', '/api/wallet')).body.balance, 300);
     assert.equal((await a('POST', `/api/shop/orders/${o1.id}/status`, { status: 'cancelled' })).status, 200);
@@ -244,7 +244,7 @@ test('shop counter by card: lookup, cash/upi/wallet sale, credit refused, wallet
 
     let who = (await shop('POST', '/api/shop/card', { serial: 'aa:01' })).body;
     assert.equal(who.flat, 'A-1'); assert.equal(who.credit_used, 0); assert.equal(who.wallet_balance, 0);
-    assert.equal((await t.admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 1433.33, method: 'upi' })).status, 201);
+    assert.equal((await t.admin('POST', '/api/admin/wallet/topup', { user_id: a.id, amount: 1433.33, method: 'upi' })).status, 201);
     const cash = await shop('POST', '/api/shop/counter', { serial: 'AA01', items: [{ id: milk, qty: 3 }], payment: 'cash' });
     assert.equal(cash.status, 201); assert.equal(cash.body.total, 99.99);
     const upi = await shop('POST', '/api/shop/counter', { serial: 'AA01', items: [{ id: rice, qty: 1 }], payment: 'upi' });
@@ -275,7 +275,7 @@ test('shop counter by card: lookup, cash/upi/wallet sale, credit refused, wallet
     // stock is checked at the counter
     assert.equal((await shop('POST', '/api/shop/counter', { serial: 'AA01', items: [{ id: rice, qty: 16 }], payment: 'cash' })).status, 409);
     // the resident is told about counter sales
-    assert.ok((await a('GET', '/api/notifications')).body.some(n => /paid from your wallet/.test(n.message)));
+    assert.ok((await a('GET', '/api/notifications')).body.some(n => /paid from a's wallet/.test(n.message)));
   } finally { t.close(); }
 });
 
@@ -289,7 +289,7 @@ test('laundry: payment modes, credit refused, wallet refund on cancel, cancel on
     assert.equal((await a('POST', '/api/laundry/orders', { pickup_date: '2026-11-26', pickup_slot: 'morning', items: [{ id: shirt, qty: 1 }], payment: 'gold' })).status, 400);
     const acc = await a('POST', '/api/laundry/orders', { pickup_date: '2026-11-26', pickup_slot: 'afternoon', items: [{ id: shirt, qty: 1 }], payment: 'account' });
     assert.equal(acc.status, 400); assert.equal(acc.body.error, REFUSED);
-    await t.admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 165, method: 'cash' });
+    await t.admin('POST', '/api/admin/wallet/topup', { user_id: a.id, amount: 165, method: 'cash' });
     const cash = await a('POST', '/api/laundry/orders', { pickup_date: '2026-11-26', pickup_slot: 'morning', items: [{ id: shirt, qty: 4 }], payment: 'cash' });
     const wal = await a('POST', '/api/laundry/orders', { pickup_date: '2026-11-26', pickup_slot: 'afternoon', items: [{ id: shirt, qty: 2 }, { id: saree, qty: 1 }], payment: 'wallet' });
     assert.equal(cash.body.total, 90); assert.equal(wal.body.total, 165);
@@ -308,7 +308,7 @@ test('laundry: payment modes, credit refused, wallet refund on cancel, cancel on
     assert.equal(lo.find(z => z.id === wal.body.id).payment_status, 'paid');
     await crossCheck(t, a, 'A-1', 'laundry delivered');
     // cancel rules: while requested the wallet is refunded; after pickup it is too late
-    await t.admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 120, method: 'upi' });
+    await t.admin('POST', '/api/admin/wallet/topup', { user_id: a.id, amount: 120, method: 'upi' });
     const c1 = (await a('POST', '/api/laundry/orders', { pickup_date: '2026-11-27', pickup_slot: 'morning', items: [{ id: saree, qty: 1 }], payment: 'wallet' })).body;
     assert.equal((await a('GET', '/api/wallet')).body.balance, 0);
     assert.equal((await a('POST', `/api/laundry/orders/${c1.id}/status`, { status: 'cancelled' })).status, 200);
@@ -372,7 +372,7 @@ test('monthly dues: duplicate title/period rules; overdue; committee summary add
   } finally { t.close(); }
 });
 
-test('family and tenant of the same flat share the flat wallet', async () => {
+test('family and tenant of the same flat each pay from their own wallet; orders stay visible to the whole flat', async () => {
   const t = await boot();
   try {
     const owner = await t.resident('o@x.test', 'A-1');
@@ -383,7 +383,11 @@ test('family and tenant of the same flat share the flat wallet', async () => {
       assert.equal((await t.admin('POST', `/api/admin/users/${r.body.id}/approve`)).status, 200);
     }
     const fam = await t.login('f@x.test'), ten = await t.login('tn@x.test');
-    await t.admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 1050, method: 'cash' });
+    // a flat alone is refused; each person is topped up on their own
+    assert.equal((await t.admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 1050, method: 'cash' })).status, 400);
+    const famId = (await fam('GET', '/api/me')).body.id, tenId = (await ten('GET', '/api/me')).body.id;
+    await t.admin('POST', '/api/admin/wallet/topup', { user_id: famId, amount: 350, method: 'cash' });
+    await t.admin('POST', '/api/admin/wallet/topup', { user_id: tenId, amount: 1050, method: 'cash' });
     const fo = await fam('POST', '/api/shop/orders', { items: [{ id: rice, qty: 1 }], payment: 'wallet' });
     assert.equal(fo.status, 201);
     const to = await ten('POST', '/api/shop/orders', { items: [{ id: rice, qty: 2 }], payment: 'wallet' });
@@ -391,17 +395,22 @@ test('family and tenant of the same flat share the flat wallet', async () => {
     for (const c of [owner, fam, ten]) {
       const x = await crossCheck(t, c, 'A-1', 'household');
       assert.equal(x.card.credit_used, 0); assert.equal(x.mine.dues.length, 0);
-      assert.equal((await c('GET', '/api/wallet')).body.balance, 0, 'one wallet for the flat');
       assert.equal((await c('GET', '/api/shop/orders')).body.length, 2, 'the whole flat sees the orders');
     }
-    // the family member can cancel the tenant's order (same flat) and the flat wallet is refunded
+    assert.deepEqual([(await owner('GET', '/api/wallet')).body.balance, (await fam('GET', '/api/wallet')).body.balance, (await ten('GET', '/api/wallet')).body.balance], [0, 0, 350], 'each buyer paid from their own wallet');
+    // the family member can cancel the tenant's order (same flat); the refund goes to the tenant, who paid
     assert.equal((await fam('POST', `/api/shop/orders/${to.body.id}/status`, { status: 'cancelled' })).status, 200);
-    assert.equal((await owner('GET', '/api/wallet')).body.balance, 700);
-    // a counter sale on the tenant's card pays from the same flat wallet
+    assert.equal((await ten('GET', '/api/wallet')).body.balance, 1050);
+    assert.equal((await fam('GET', '/api/wallet')).body.balance, 0);
+    // a counter sale on the tenant's card pays from the tenant's own wallet
     const tid = (await t.admin('GET', '/api/admin/users?status=approved')).body.find(u => u.email === 'tn@x.test').id;
     assert.equal((await t.admin('POST', `/api/admin/users/${tid}/card`, { serial: 'BEEF01' })).status, 201);
     assert.equal((await shop('POST', '/api/shop/counter', { serial: 'BEEF01', items: [{ id: rice, qty: 1 }], payment: 'wallet' })).status, 201);
-    assert.equal((await shop('POST', '/api/shop/card', { serial: 'BEEF01' })).body.wallet_balance, 350);
-    for (const c of [owner, fam, ten]) assert.equal((await c('GET', '/api/wallet')).body.balance, 350);
+    assert.equal((await shop('POST', '/api/shop/card', { serial: 'BEEF01' })).body.wallet_balance, 700);
+    assert.deepEqual([(await owner('GET', '/api/wallet')).body.balance, (await fam('GET', '/api/wallet')).body.balance, (await ten('GET', '/api/wallet')).body.balance], [0, 0, 700]);
+    // the owner sees the household's balances; the tenant and the family member see only their own
+    assert.deepEqual((await owner('GET', '/api/wallet')).body.household.map(m => m.balance).sort((x, y) => x - y), [0, 0, 700]);
+    assert.equal((await ten('GET', '/api/wallet')).body.household, undefined);
+    assert.equal((await fam('GET', '/api/wallet')).body.household, undefined);
   } finally { t.close(); }
 });

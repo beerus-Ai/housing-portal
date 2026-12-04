@@ -104,7 +104,7 @@ test('community card: issued at onboarding, tied to money and activity, used at 
     assert.equal(who.flat, 'A-1'); assert.equal(who.credit_used, 0);
     const onAcc = await shop('POST', '/api/shop/counter', { serial: 'AABBCC03', items: [{ id: rice, qty: 2 }], payment: 'account' });
     assert.equal(onAcc.status, 400); assert.equal(onAcc.body.error, 'Choose cash, UPI or wallet');
-    assert.equal((await admin('POST', '/api/admin/wallet/topup', { flat: 'A-1', amount: 700, method: 'upi' })).status, 201);
+    assert.equal((await admin('POST', '/api/admin/wallet/topup', { user_id: asha.id, amount: 700, method: 'upi' })).status, 201);
     const sale = await shop('POST', '/api/shop/counter', { serial: 'AABBCC03', items: [{ id: rice, qty: 2 }], payment: 'wallet' });
     assert.equal(sale.status, 201); assert.equal(sale.body.total, 700);
     assert.equal((await res('GET', '/api/dues')).body.dues.length, 0, 'no bill on the flat');
