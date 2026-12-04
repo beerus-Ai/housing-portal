@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 
-const defaultServer = 'https://sahyadri-heights.onrender.com';
+/// The server a fresh install talks to. CI builds pass `--dart-define=SERVER_URL=...`; it can still be changed
+/// under Server settings on the sign-in screen.
+const defaultServer = String.fromEnvironment('SERVER_URL', defaultValue: 'https://sahyadri-heights.onrender.com');
 
 /// App-wide state: the API client and the signed-in user.
 /// The session cookie and server URL are kept on the device so the
