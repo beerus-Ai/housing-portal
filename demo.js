@@ -70,7 +70,7 @@ async function run(app, port, opts = {}) {
     const form = typeof FormData !== 'undefined' && body instanceof FormData;
     const r = await fetch(`http://127.0.0.1:${port}${url}`, {
       method, headers: { ...desk.loopHeaders(u.id, { quiet: true }), ...(body && !form ? { 'content-type': 'application/json' } : {}) },
-      body: body ? (form ? body : JSON.stringify(body)) : undefined, signal: AbortSignal.timeout(20e3),
+      body: body ? (form ? body : JSON.stringify(body)) : undefined, signal: AbortSignal.timeout(90e3),
     });
     return { status: r.status, body: await r.json().catch(() => ({})) };
   };
@@ -90,11 +90,15 @@ async function run(app, port, opts = {}) {
     }
     return call(u, 'POST', url, fields);
   };
+  // RSVPs (the route is idempotent: INSERT OR IGNORE); only the missing ones are sent.
+  const rsvps = async (eventId, keys) => {
+    for (const k of keys) if (A[k] && !one('SELECT 1 AS x FROM event_rsvps WHERE event_id=? AND user_id=?', eventId, A[k].id)) must(await call(A[k], 'POST', `/api/events/${eventId}/rsvp`, { going: true }), 'rsvp');
+  };
   const step = async (name, fn) => {
     stats.steps++;
     try { await fn(); } catch (e) { stats.failed++; say(`skipped ${name}: ${String(e.message || e).slice(0, 160)}`); }
   };
-  const each = async (name, list, fn) => { for (const x of list) await step(`${name} (${x.title || x.name || x.key || x[0] || ''})`, () => fn(x)); };
+  const each = async (name, list, fn) => { for (const x of list) await step(`${name} (${x.title || x.name || x.key || x.note || x.by || x[0] || ''})`, () => fn(x)); };
 
   const user = email => one('SELECT * FROM users WHERE email=?', email);
   const firstAdmin = () => one("SELECT * FROM users WHERE role='admin' AND status='approved' AND COALESCE(position,'sysadmin')='sysadmin' ORDER BY id LIMIT 1");
@@ -533,10 +537,12 @@ async function run(app, port, opts = {}) {
       { title: 'Diwali get-together', days: -36, hm: '19:00', location: 'Clubhouse lawn', description: 'Rangoli competition, diyas and a sweets potluck.', rsvp: ['owner1', 'ananya', 'rohan', 'kavya', 'ishita', 'arjun'] },
       { title: 'Blood donation camp', days: -12, hm: '10:00', location: 'Clubhouse hall', description: 'With the city blood bank. 42 units collected, thank you!', rsvp: ['vikram', 'neha', 'siddharth'] },
     ], async e => {
-      if (one('SELECT id FROM events WHERE title=?', e.title)) return;
-      const id = Number(exec('INSERT INTO events(title,description,starts_at,location,created_by) VALUES(?,?,?,?,?)', e.title, e.description, `${addDays(today, e.days)}T${e.hm}`, e.location, A.com.id).lastInsertRowid);
-      audit(A.com.id, 'event', id, 'created', `${e.title} (demo, past)`); stats.created++;
-      for (const k of e.rsvp) if (A[k]) must(await call(A[k], 'POST', `/api/events/${id}/rsvp`, { going: true }), 'rsvp');
+      let id = (one('SELECT id FROM events WHERE title=?', e.title) || {}).id;
+      if (!id) {
+        id = Number(exec('INSERT INTO events(title,description,starts_at,location,created_by) VALUES(?,?,?,?,?)', e.title, e.description, `${addDays(today, e.days)}T${e.hm}`, e.location, A.com.id).lastInsertRowid);
+        audit(A.com.id, 'event', id, 'created', `${e.title} (demo, past)`); stats.created++;
+      }
+      await rsvps(id, e.rsvp);
     });
   }
 
@@ -551,9 +557,11 @@ async function run(app, port, opts = {}) {
     ...(nye > today ? [{ title: "New Year's Eve potluck", date: nye, hm: '20:00', location: 'Clubhouse lawn', description: 'Bring one dish to share. Music, games for children and a bonfire.', rsvp: ['ananya', 'rohan', 'kavya', 'vikram', 'ishita', 'tenant1'] }] : []),
   ], async e => {
     const at = `${e.date}T${e.hm}`;
-    if (at <= nowLocal || one('SELECT id FROM events WHERE title=? AND starts_at>=?', e.title, nowLocal)) return;
+    if (at <= nowLocal) return;
+    const have = one('SELECT id FROM events WHERE title=? AND starts_at>=?', e.title, nowLocal);
+    if (have) { if (!marked) await rsvps(have.id, e.rsvp); return; } // a half-finished first run completes its RSVPs
     const id = must(await call(A.com, 'POST', '/api/events', { title: e.title, description: e.description, starts_at: at, location: e.location }), 'event').id;
-    for (const k of e.rsvp) if (A[k]) must(await call(A[k], 'POST', `/api/events/${id}/rsvp`, { going: true }), 'rsvp');
+    await rsvps(id, e.rsvp);
   });
   await each('carpool ride', [
     { by: 'rohan', to_place: 'Hinjewadi Phase 1 (IT Park)', d: 1, hm: '08:30', seats: 3, cost_per_seat: 60, note: 'Leaving from the main gate. AC car, no smoking.', rider: 'vikram' },
