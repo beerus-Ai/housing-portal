@@ -28,6 +28,12 @@ services:
       #   value: /var/data/portal.db
       # - key: UPLOAD_DIR
       #   value: /var/data/uploads
+      # - key: PLATFORM_DB        # NerdiQ customer registry (docs/saas-platform.md)
+      #   value: /var/data/platform.db
+      # - key: TENANTS_DIR        # one SQLite file per customer society
+      #   value: /var/data/tenants
+      # NerdiQ owner console (/nerdiq): set NERDIQ_OWNER_EMAIL and NERDIQ_OWNER_PASSWORD (12+) in the dashboard,
+      # optional NERDIQ_TOTP_SECRET. Unset = the console is a 404.
     # disk:
     #   name: portal-data
     #   mountPath: /var/data
