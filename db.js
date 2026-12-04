@@ -226,6 +226,20 @@ function openDb(file) {
   CREATE TABLE IF NOT EXISTS event_checkins(
     event_id INTEGER NOT NULL REFERENCES events(id), user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL DEFAULT (datetime('now')),
     by_user INTEGER, PRIMARY KEY(event_id, user_id));`);
+  // One wallet per person (2026-12-05): wallet_tx.user_id is the owner; balance = SUM(amount) per user. Rows from the per-flat
+  // ledger are given to the flat's earliest approved owner (else earliest approved resident) so no money disappears.
+  if (!db.prepare('PRAGMA table_info(wallet_tx)').all().some(c => c.name === 'user_id')) db.exec('ALTER TABLE wallet_tx ADD COLUMN user_id INTEGER');
+  db.exec('CREATE INDEX IF NOT EXISTS wallet_tx_user ON wallet_tx(user_id)');
+  {
+    const heir = db.prepare("SELECT id, name FROM users WHERE role='resident' AND status='approved' AND flat=? ORDER BY (resident_type='owner') DESC, id LIMIT 1");
+    const give = db.prepare('UPDATE wallet_tx SET user_id=? WHERE flat=? AND user_id IS NULL');
+    const moved = [];
+    for (const { flat } of db.prepare('SELECT DISTINCT flat FROM wallet_tx WHERE user_id IS NULL').all()) {
+      const u = heir.get(flat);
+      if (u) { const n = Number(give.run(u.id, flat).changes); if (n) moved.push(`${flat} -> ${u.name} (#${u.id}, ${n} rows)`); }
+    }
+    if (moved.length) db.prepare("INSERT INTO audit(actor_id,entity,entity_id,action,detail) VALUES(NULL,'wallet',NULL,'migrated_per_person',?)").run(`Flat wallets moved to one person each: ${moved.join('; ')}`);
+  }
   // Chat (chat.js, docs/chat-api.md): desk = a person's thread with the committee (user_b NULL); direct = two residents (user_a < user_b).
   db.exec(`CREATE TABLE IF NOT EXISTS chat_conversations(
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, user_a INTEGER NOT NULL REFERENCES users(id), user_b INTEGER REFERENCES users(id),

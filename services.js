@@ -6,7 +6,8 @@
 const SHOP_CATEGORIES = ['groceries', 'dairy', 'snacks', 'household', 'personal care', 'other'];
 const SHOP_FLOW = { placed: ['ready', 'cancelled'], ready: ['delivered', 'collected', 'cancelled'] };
 const FULFILMENT = ['delivery', 'pickup'];
-// cash or UPI is paid on delivery or collection; 'wallet' is debited from the flat's prepaid wallet in the same transaction
+// cash or UPI is paid on delivery or collection; 'wallet' is debited from the buyer's own prepaid wallet (the card holder's at
+// a counter) in the same transaction
 // as the order (docs/card-wallet-api.md). Credit ('account', a bill on the maintenance dues) was removed on 2026-12-05:
 // nothing new goes on credit; older account orders keep their bill and payment_status for history.
 const PAYMENTS = ['cash', 'upi', 'wallet'];
@@ -45,10 +46,17 @@ module.exports = function mountServices(app, c) {
   // Wallet: the debit is checked and written inside the order's atomic(); a short balance throws and rolls the order back.
   const W = ledger(c);
   const stamp = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
-  const walletPay = (flat, total, kind, refType, refId, userId) => W.debit(flat, total, kind, { ref_type: refType, ref_id: refId, by_user: userId, note: `${kind === 'shop' ? 'Tuck shop order' : 'Laundry'} #${refId}` });
+  // userId is whose wallet pays (the buyer online, the card holder at a counter); byId is who recorded it.
+  const walletPay = (userId, total, kind, refType, refId, byId) => W.debit(userId, total, kind, { ref_type: refType, ref_id: refId, by_user: byId, note: `${kind === 'shop' ? 'Tuck shop order' : 'Laundry'} #${refId}` });
   // Runs fn as one transaction; answers 409 with the wallet message when the balance is short (returns undefined then).
   const atomicPay = (res, fn) => { try { return atomic(fn); } catch (e) { if (e.wallet) { res.status(409).json({ error: e.message }); return undefined; } throw e; } };
-  const refundWallet = (o, refType, userId) => { if (o.payment === 'wallet' && o.paid_at) W.write(o.flat, o.total, 'refund', { ref_type: refType, ref_id: o.id, by_user: userId, note: `Refund of ${refType === 'shop_order' ? 'tuck shop order' : 'laundry'} #${o.id}` }); };
+  // A refund goes back to the person who paid (the owner of the debit row; the order's user for older rows). Returns {id, name}.
+  const refundWallet = (o, refType, byId) => {
+    if (!(o.payment === 'wallet' && o.paid_at)) return null;
+    const to = W.payer(refType, o.id) ?? o.user_id;
+    W.write(to, o.total, 'refund', { ref_type: refType, ref_id: o.id, by_user: byId, note: `Refund of ${refType === 'shop_order' ? 'tuck shop order' : 'laundry'} #${o.id}` });
+    return one('SELECT id, name FROM users WHERE id=?', to) || { id: to, name: 'the payer' };
+  };
   const payLabel = p => (p === 'account' ? 'on account' : p === 'wallet' ? 'paid by wallet' : p.toUpperCase());
   // Cancelling removes the bill if nothing was paid on it yet; returns false when money was already paid.
   const voidCharge = dueId => { if (!dueId) return true; if (one('SELECT COUNT(*) AS n FROM due_payments WHERE due_id=?', dueId).n) return false; run('DELETE FROM dues WHERE id=?', dueId); return true; };
@@ -115,7 +123,7 @@ module.exports = function mountServices(app, c) {
     const id = atomicPay(res, () => {
       const r = run('INSERT INTO shop_orders(user_id,flat,total,note,fulfilment,payment,paid_at) VALUES(?,?,?,?,?,?,?)', req.user.id, req.user.flat, total, str(b.note, 300) || null, fulfilment, payment, payment === 'wallet' ? stamp() : null);
       const id = Number(r.lastInsertRowid);
-      if (payment === 'wallet') walletPay(req.user.flat, total, 'shop', 'shop_order', id, req.user.id);
+      if (payment === 'wallet') walletPay(req.user.id, total, 'shop', 'shop_order', id, req.user.id);
       for (const l of lines) {
         run('INSERT INTO shop_order_lines(order_id,item_id,name,price,qty) VALUES(?,?,?,?,?)', id, l.id, l.name, l.price, l.qty);
         run('UPDATE shop_items SET stock=stock-? WHERE id=?', l.qty, l.id);
@@ -147,12 +155,12 @@ module.exports = function mountServices(app, c) {
       const r = run("INSERT INTO shop_orders(user_id,flat,total,fulfilment,payment,status,paid_at) VALUES(?,?,?,'counter',?,'collected',?)", h.id, h.flat, total, payment, stamp());
       const id = Number(r.lastInsertRowid);
       for (const l of lines) { run('INSERT INTO shop_order_lines(order_id,item_id,name,price,qty) VALUES(?,?,?,?,?)', id, l.id, l.name, l.price, l.qty); run('UPDATE shop_items SET stock=stock-? WHERE id=?', l.qty, l.id); }
-      if (payment === 'wallet') walletPay(h.flat, total, 'shop', 'shop_order', id, req.user.id);
+      if (payment === 'wallet') walletPay(h.id, total, 'shop', 'shop_order', id, req.user.id);
       return id;
     });
     if (id === undefined) return;
     log(req.user.id, 'shop_order', id, 'counter_sale', `card of ${h.name} (${h.flat}): ${total}, ${payment}`);
-    notifyFlat(h.flat, `Tuck shop: ₹${total} bought with ${h.name}'s card${payment === 'wallet' ? ', paid from your wallet' : ' (' + payment.toUpperCase() + ')'}`);
+    notifyFlat(h.flat, `Tuck shop: ₹${total} bought with ${h.name}'s card${payment === 'wallet' ? `, paid from ${h.name}'s wallet` : ' (' + payment.toUpperCase() + ')'}`);
     res.status(201).json({ id, total, payment, name: h.name, flat: h.flat });
   });
   app.get('/api/shop/orders', auth, (req, res) => {
@@ -170,15 +178,16 @@ module.exports = function mountServices(app, c) {
     if ((to === 'delivered' && o.fulfilment === 'pickup') || (to === 'collected' && o.fulfilment !== 'pickup')) return res.status(409).json({ error: o.fulfilment === 'pickup' ? 'This order is picked up at the shop: mark it collected' : 'This order is delivered: mark it delivered' });
     if (to === 'cancelled' && !voidCharge(o.due_id)) return res.status(409).json({ error: 'Money was already paid on this order. Ask the committee to refund it first.' });
     const handover = ['delivered', 'collected'].includes(to) && !['account', 'wallet'].includes(o.payment);
+    let refunded = null;
     atomic(() => {
       run(`UPDATE shop_orders SET status=?, updated_at=datetime('now')${handover ? ", paid_at=datetime('now')" : ''}${to === 'cancelled' ? ', due_id=NULL' : ''} WHERE id=?`, to, o.id);
       if (to === 'cancelled') {
         for (const l of q('SELECT item_id, qty FROM shop_order_lines WHERE order_id=?', o.id)) run('UPDATE shop_items SET stock=stock+? WHERE id=?', l.qty, l.item_id);
-        refundWallet(o, 'shop_order', req.user.id);
+        refunded = refundWallet(o, 'shop_order', req.user.id);
       }
     });
-    log(req.user.id, 'shop_order', o.id, to, `${o.status} -> ${to}${to === 'cancelled' && o.payment === 'wallet' ? `, ${o.total} refunded to the wallet` : ''}`);
-    if (isTeam) notifyFlat(o.flat, to === 'ready' ? (o.fulfilment === 'pickup' ? `Tuck shop order #${o.id} is ready to pick up` : `Your tuck shop order #${o.id} is ready and on its way`) : to === 'delivered' ? `Tuck shop order #${o.id} delivered` : to === 'collected' ? `Tuck shop order #${o.id} collected` : `Tuck shop order #${o.id} was cancelled${o.due_id ? '; the bill was removed from your account' : o.payment === 'wallet' ? `; ₹${o.total} was refunded to your wallet` : ''}`);
+    log(req.user.id, 'shop_order', o.id, to, `${o.status} -> ${to}${refunded ? `, ${o.total} refunded to ${refunded.name}'s wallet` : ''}`);
+    if (isTeam) notifyFlat(o.flat, to === 'ready' ? (o.fulfilment === 'pickup' ? `Tuck shop order #${o.id} is ready to pick up` : `Your tuck shop order #${o.id} is ready and on its way`) : to === 'delivered' ? `Tuck shop order #${o.id} delivered` : to === 'collected' ? `Tuck shop order #${o.id} collected` : `Tuck shop order #${o.id} was cancelled${o.due_id ? '; the bill was removed from your account' : refunded ? `; ₹${o.total} was refunded to ${refunded.name}'s wallet` : ''}`);
     else notifyRole('shop', `Flat ${o.flat} cancelled tuck shop order #${o.id}`);
     res.json({ ok: true, status: to });
   });
@@ -227,7 +236,7 @@ module.exports = function mountServices(app, c) {
     const id = atomicPay(res, () => {
       const r = run('INSERT INTO laundry_orders(user_id,flat,pickup_date,pickup_slot,total,note,payment,paid_at) VALUES(?,?,?,?,?,?,?,?)', req.user.id, req.user.flat, b.pickup_date, b.pickup_slot, total, str(b.note, 300) || null, payment, payment === 'wallet' ? stamp() : null);
       const id = Number(r.lastInsertRowid);
-      if (payment === 'wallet') walletPay(req.user.flat, total, 'laundry', 'laundry_order', id, req.user.id);
+      if (payment === 'wallet') walletPay(req.user.id, total, 'laundry', 'laundry_order', id, req.user.id);
       for (const l of lines) run('INSERT INTO laundry_lines(order_id,rate_id,item,price,qty) VALUES(?,?,?,?,?)', id, l.id, l.item, l.price, l.qty);
       return id;
     });
@@ -261,13 +270,13 @@ module.exports = function mountServices(app, c) {
     const id = atomicPay(res, () => {
       const r = run("INSERT INTO laundry_orders(user_id,flat,pickup_date,pickup_slot,total,note,payment,status,paid_at) VALUES(?,?,?,?,?,?,?,'picked_up',?)", h.id, h.flat, n.date, slot, total, 'Handed over at the counter', payment, payment === 'wallet' ? stamp() : null);
       const id = Number(r.lastInsertRowid);
-      if (payment === 'wallet') walletPay(h.flat, total, 'laundry', 'laundry_order', id, req.user.id);
+      if (payment === 'wallet') walletPay(h.id, total, 'laundry', 'laundry_order', id, req.user.id);
       for (const l of lines) run('INSERT INTO laundry_lines(order_id,rate_id,item,price,qty) VALUES(?,?,?,?,?)', id, l.id, l.item, l.price, l.qty);
       return id;
     });
     if (id === undefined) return;
     log(req.user.id, 'laundry_order', id, 'counter_order', `card of ${h.name} (${h.flat}): ${total}, ${payment}`);
-    notifyFlat(h.flat, `Laundry #${id}: ${lines.reduce((t, l) => t + l.qty, 0)} items handed over with ${h.name}'s card (₹${total}, ${payment === 'wallet' ? 'paid from your wallet' : payment.toUpperCase() + ' on delivery'})`);
+    notifyFlat(h.flat, `Laundry #${id}: ${lines.reduce((t, l) => t + l.qty, 0)} items handed over with ${h.name}'s card (₹${total}, ${payment === 'wallet' ? `paid from ${h.name}'s wallet` : payment.toUpperCase() + ' on delivery'})`);
     res.status(201).json({ id, total, payment, name: h.name, flat: h.flat });
   });
   app.get('/api/laundry/orders', auth, (req, res) => {
@@ -283,11 +292,12 @@ module.exports = function mountServices(app, c) {
     if (!(LAUNDRY_FLOW[o.status] || []).includes(to)) return res.status(409).json({ error: `A ${o.status.replace('_', ' ')} order cannot move to ${String(to).replace('_', ' ')}` });
     if (!isTeam && to !== 'cancelled') return res.status(403).json({ error: 'You can cancel before the pickup' });
     if (to === 'cancelled' && !voidCharge(o.due_id)) return res.status(409).json({ error: 'Money was already paid on this order. Ask the committee to refund it first.' });
+    let refunded = null;
     atomic(() => {
       run(`UPDATE laundry_orders SET status=?, updated_at=datetime('now')${to === 'delivered' && !['account', 'wallet'].includes(o.payment) ? ", paid_at=datetime('now')" : ''}${to === 'cancelled' ? ', due_id=NULL' : ''} WHERE id=?`, to, o.id);
-      if (to === 'cancelled') refundWallet(o, 'laundry_order', req.user.id);
+      if (to === 'cancelled') refunded = refundWallet(o, 'laundry_order', req.user.id);
     });
-    log(req.user.id, 'laundry_order', o.id, to, `${o.status} -> ${to}${to === 'cancelled' && o.payment === 'wallet' ? `, ${o.total} refunded to the wallet` : ''}`);
+    log(req.user.id, 'laundry_order', o.id, to, `${o.status} -> ${to}${refunded ? `, ${o.total} refunded to ${refunded.name}'s wallet` : ''}`);
     const msg = { picked_up: 'picked up', washing: 'being washed', ready: 'ready', delivered: 'delivered', cancelled: 'cancelled' }[to];
     if (isTeam) notifyFlat(o.flat, `Laundry #${o.id} is ${msg}`); else notifyRole('laundry', `Flat ${o.flat} cancelled laundry pickup #${o.id}`);
     res.json({ ok: true, status: to });
