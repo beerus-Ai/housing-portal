@@ -39,6 +39,7 @@ Open http://localhost:8081. Services: `postgres` (16, volume `pgdata`), `backend
 | `ANTHROPIC_API_KEY`, `SLA_HOURS` | Node | optional LLM triage; escalation hours (default 48) |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_WEBHOOK_SECRET` | Node | WhatsApp intake (built, not connected) |
 | `SEED_PASSWORD`, `SEED_TELEGRAM_PHONE`, `SEED_TELEGRAM_ID` | Node | demo only: role accounts, vendors and the Telegram tester are recreated at every start |
+| `DEMO_DATA` | Node | demo only: with `SEED_PASSWORD` set, synthetic demo data for every module is rebuilt at start (`docs/demo-data.md`); `0` turns it off, `1` turns it on without `SEED_PASSWORD` |
 
 Google sign-in is off by default; to enable it, swap in the Google CSP lines in `frontend/nginx.conf.template` (Java stack) and set the client id in the admin Sign-in settings.
 
