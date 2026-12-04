@@ -18,6 +18,13 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(":app")
 }
+// Release builds run "lint vital" on every plugin module; it crashes inside lint on image_picker_android
+// ("Unexpected failure during lint analysis"). Plugins are third-party code, so skip it there; :app keeps it.
+subprojects {
+    if (name != "app") {
+        tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+    }
+}
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
