@@ -4,7 +4,7 @@
     statusTag, stepper, stars, noticeIcon, photoSlot, residentSummary, adminSummary, ring, rid, SOCIETY, leaseInfo, costTag, updatesList, positionLabel, RAPI } = HP;
   const EMERGENCY_TYPES = HP.EMERGENCY_TYPES || [], CONTACT_ICONS = HP.CONTACT_ICONS || [];
 
-  if (matchMedia('(max-width: 640px)').matches && !new URLSearchParams(location.search).has('web')) { location.replace('/m/'); return; }
+  if (matchMedia('(max-width: 640px)').matches && !new URLSearchParams(location.search).has('web')) { location.replace(HP.base + '/m/'); return; }
 
   const root = $('#root');
   const S = { nav: { pos: 'side', hidden: false }, me: null, leaseId: null, catFilter: '', srcFilter: '', page: 'home', selId: null, cat: 'plumbing', rtype: 'family', regType: 'owner', mode: 'login', filter: '', emType: null, delContact: null, editVendor: null, delVendor: null, vErr: '', gpSel: null, gpNew: null, gpCancel: null, gmRot: false, gdDel: null, gdErr: '', settings: null };
@@ -149,7 +149,7 @@
           <button class="btn btn-ghost side-tool" data-act="navhide" title="Hide sidebar" aria-label="Hide sidebar" aria-expanded="true">${ic('caret-double-left')}<span class="side-t">Hide sidebar</span></button></div>
         <div class="side-user"><button type="button" class="side-me" data-act="nav" data-page="profile" title="Your profile: ${esc(who)}"><span class="avatar">${esc(initials(S.me.name))}</span><span class="sm side-t side-who">${esc(S.me.name)}<span class="side-pos">${esc(sub)}</span></span></button>
           <button class="btn btn-secondary side-out" data-act="logout" title="Sign out">${ic('sign-out')}<span class="side-t">Sign out</span></button>
-          <a class="side-t xs muted" href="/m/">Open the mobile app</a></div>
+          <a class="side-t xs muted" href="${HP.base}/m/">Open the mobile app</a></div>
       </aside>
       ${topbar}
       <main id="page" class="page"></main></div>`;

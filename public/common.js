@@ -13,11 +13,15 @@ window.HP = (() => {
     t.innerHTML = (err ? '<span class="toast-ico toast-err">' + ic('warning-circle') + '</span>' : '<span class="toast-ico" data-lottie="check" data-loop="false"></span>') + '<span class="toast-msg"></span>';
     t.querySelector('.toast-msg').textContent = m; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), err ? 4200 : 3200);
   }
-  async function api(method, url, body) {
+  // NerdiQ (docs/saas-platform.md): each society lives under /s/<slug>/ and Sahyadri Heights also at '/'. Every
+  // server URL (API, photos, downloads, /m/) goes through url(), so the client always talks to its own society.
+  const base = (location.pathname.match(/^\/s\/[a-z0-9-]{3,40}(?=\/|$)/) || [''])[0];
+  const url = p => (typeof p === 'string' && p[0] === '/' && p[1] !== '/' && !p.startsWith(base + '/') ? base + p : p);
+  async function api(method, path, body) {
     const opt = { method, headers: {} };
     if (body instanceof FormData) opt.body = body;
     else if (body) { opt.headers['content-type'] = 'application/json'; opt.body = JSON.stringify(body); }
-    const r = await fetch(url, opt);
+    const r = await fetch(url(path), opt);
     const data = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(data.error || 'Request failed'); e.status = r.status; throw e; }
     return data;
@@ -232,7 +236,7 @@ window.HP = (() => {
     const m = { approved: ['tag-accent', 'Cost approved'], pending: ['tag-accent-2', 'Cost waiting for approval'], rejected: ['tag-neutral', 'Cost rejected'] }[r.cost_status] || ['tag-outline', 'Estimate'];
     return `<span class="tag ${m[0]}">${esc(m[1])} · ${esc(rupees(r.est_cost))}</span>`;
   }
-  const updatePhotoUrl = (rid, uid) => `/api/requests/${encodeURIComponent(rid)}/updates/${encodeURIComponent(uid)}/photo`;
+  const updatePhotoUrl = (rid, uid) => base + `/api/requests/${encodeURIComponent(rid)}/updates/${encodeURIComponent(uid)}/photo`;
   // Job updates timeline (staff progress notes). Newest first.
   function updatesList(rid, ups) {
     if (!ups || !ups.length) return '<p class="muted" style="margin:0">No job updates yet.</p>';
@@ -330,7 +334,7 @@ window.HP = (() => {
     },
     it: {
       health: () => api('GET', '/api/it/health'),
-      backupUrl: '/api/it/backup',
+      backupUrl: base + '/api/it/backup',
       maintenance: (message, until) => api('PUT', '/api/it/maintenance', until ? { message, until } : { message }),
     },
   };
@@ -573,7 +577,7 @@ window.HP = (() => {
     return { open, close, isOpen };
   })();
 
-  return { sound, soundBtn, $, esc, ic, toast, api, guard, CATS,
+  return { base, url, sound, soundBtn, $, esc, ic, toast, api, guard, CATS,
     MAX_PHOTOS, photoList, photoPicker, photoPicks, clearPhotos, carousel, photoThumb, lightbox: lb, catLabel, catIcon, TYPE, dt, day, stamp, hoursOld, ageLabel, isOpen, overdue, todayLabel, initials, firstName, greeting, hero, heroStrip, notifier, kebab, cardPanel,
     STEP_DEF, stageOf, statusTag, stepper, stars, noticeIcon, photoSlot, residentSummary, adminSummary, ring, fileToUpload, rid, SOCIETY, EMERGENCY_TYPES, CONTACT_ICONS, qrSvg, logo, dateLong, leaseInfo, live, liveBadge,
     POSITION, positionLabel, isGov, PROGRESS, progressLabel, rupees, costTag, updatesList, updatePhotoUrl, TICKET_KINDS, ticketTag, maintBanner, whenText, RAPI };

@@ -14,7 +14,8 @@ const PERMISSIONS = [
 ];
 const ACCESS_ROLES = ['owner', 'tenant', 'family'];
 
-function openDb(file) {
+// opts.seed === false (NerdiQ tenants): no env-based default admin and no SEED_PASSWORD demo data; the platform seeds the society's own admin.
+function openDb(file, opts = {}) {
   const db = new DatabaseSync(file || process.env.DB_FILE || 'portal.db');
   db.exec(`
   PRAGMA foreign_keys = ON;
@@ -265,6 +266,7 @@ function openDb(file) {
   const ins = db.prepare('INSERT OR IGNORE INTO role_permissions(role,permission,allowed) VALUES(?,?,?)');
   const off = { owner: [], tenant: ['household.manage'], family: ['household.manage', 'lease.view', 'vehicle.manage'] };
   for (const role of Object.keys(off)) for (const k of PERMISSIONS.map(x => x.key)) ins.run(role, k, off[role].includes(k) ? 0 : 1);
+  if (opts.seed === false) return db;
   const admin =db.prepare("SELECT id FROM users WHERE role='admin'").get();
   if (!admin) {
     // Synthetic default admin for dev/demo. Set ADMIN_EMAIL / ADMIN_PASSWORD in production.
