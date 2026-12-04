@@ -1,6 +1,7 @@
 // Community card wallet (2026-11-28, contract docs/card-wallet-api.md): a prepaid ledger per flat. Money in is cash or UPI
-// handed to the committee and recorded (no online gateway); money out is tuck shop and laundry. The balance is SUM(amount)
-// and never goes below 0: every debit checks it inside the same transaction. Every change is audited.
+// handed over in person to the committee or the wallet desk (2026-12-05) and recorded (no online gateway); money out is
+// tuck shop and laundry. The balance is SUM(amount) and never goes below 0: every debit checks it inside the same
+// transaction. Every change is audited.
 
 const money = v => Math.round(Number(v) * 100) / 100;
 const KINDS = ['topup', 'shop', 'laundry', 'refund', 'adjust'];
@@ -34,20 +35,20 @@ module.exports = function mountWallet(app, c) {
   // The resident's own wallet (money is per flat, so every resident of the flat sees the same one).
   app.get('/api/wallet', auth, (req, res) => (req.user.role === 'resident' && req.user.flat ? res.json(view(req.user.flat)) : res.status(403).json({ error: 'Residents with a flat only' })));
 
-  // Committee: balances for every flat with an approved resident (0 when nothing was recorded).
-  app.get('/api/admin/wallets', auth, admin, (req, res) => {
-    res.json(q(`SELECT f.flat, COALESCE(SUM(w.amount),0) AS balance, MAX(w.created_at) AS last_at
+  // Wallet desk: the committee, or a non-resident account the head or sysadmin assigned (users.wallet_desk = 1).
+  // Assigned people may record top-ups and see balances; adjustments stay with governance.
+  const walletDesk = (req, res, next) => (req.user.role === 'admin' || (req.user.role !== 'resident' && req.user.wallet_desk) ? next() : res.status(403).json({ error: 'Only the committee or the wallet desk can do this' }));
+  const balances = () => q(`SELECT f.flat, COALESCE(SUM(w.amount),0) AS balance, MAX(w.created_at) AS last_at
       FROM (SELECT DISTINCT flat FROM users WHERE role='resident' AND status='approved' AND flat IS NOT NULL AND flat!='') f
-      LEFT JOIN wallet_tx w ON w.flat=f.flat GROUP BY f.flat ORDER BY f.flat`).map(r => ({ flat: r.flat, balance: money(r.balance), last_at: r.last_at || null })));
-  });
-  app.get('/api/admin/wallets/:flat', auth, admin, (req, res) => {
+      LEFT JOIN wallet_tx w ON w.flat=f.flat GROUP BY f.flat ORDER BY f.flat`).map(r => ({ flat: r.flat, balance: money(r.balance), last_at: r.last_at || null }));
+  const oneWallet = (req, res) => {
     const flat = str(req.params.flat, 20).toUpperCase();
     if (!flat || (!hasResident(flat) && !one('SELECT 1 AS x FROM wallet_tx WHERE flat=? LIMIT 1', flat))) return res.status(404).json({ error: 'No wallet for that flat' });
     res.json(view(flat));
-  });
+  };
 
-  // Record money handed to the committee (cash or UPI). Give the flat, or tap the resident's card.
-  app.post('/api/admin/wallet/topup', auth, admin, (req, res) => {
+  // Record money handed over in person (cash or UPI). Give the flat, or tap the resident's card.
+  const topup = (req, res) => {
     const b = req.body || {}, amount = Number(b.amount), method = b.method;
     if (!Number.isFinite(amount) || amount < 1 || amount > 50000) return bad(res, 'Top up from ₹1 to ₹50000');
     if (!METHODS.includes(method)) return bad(res, 'Choose cash or UPI');
@@ -59,11 +60,46 @@ module.exports = function mountWallet(app, c) {
       flat = h.flat;
     }
     if (!flat || !hasResident(flat)) return bad(res, 'No approved resident lives in that flat');
-    const amt = money(amount), label = method === 'upi' ? 'UPI' : 'cash';
+    const amt = money(amount), label = method === 'upi' ? 'UPI' : 'cash', desk = req.user.role !== 'admin';
     const txId = W.write(flat, amt, 'topup', { method, note: str(b.reference, 120) || null, by_user: req.user.id });
-    log(req.user.id, 'wallet', txId, 'topup', `flat ${flat}: +${amt} ${method}${b.reference ? ' ref ' + str(b.reference, 120) : ''}`);
+    log(req.user.id, 'wallet', txId, 'topup', `flat ${flat}: +${amt} ${method}${b.reference ? ' ref ' + str(b.reference, 120) : ''}${desk ? ` (wallet desk: ${req.user.name})` : ''}`);
     notifyFlat(flat, `₹${amt} added to your wallet (${label})`);
     res.status(201).json({ flat, balance: W.balance(flat), tx_id: txId });
+  };
+
+  // Committee: balances for every flat with an approved resident (0 when nothing was recorded).
+  app.get('/api/admin/wallets', auth, admin, (req, res) => res.json(balances()));
+  app.get('/api/admin/wallets/:flat', auth, admin, oneWallet);
+  app.post('/api/admin/wallet/topup', auth, admin, topup);
+
+  // The same for the people on wallet desk duty (non-residents; the auth allow-list lets flagged users reach these).
+  app.get('/api/wallet-desk/wallets', auth, walletDesk, (req, res) => res.json(balances()));
+  app.get('/api/wallet-desk/wallets/:flat', auth, walletDesk, oneWallet);
+  app.post('/api/wallet-desk/topup', auth, walletDesk, topup);
+  // A tapped card at the wallet desk: whose it is and the flat's balance (nothing else about the holder).
+  app.post('/api/wallet-desk/lookup', auth, walletDesk, (req, res) => {
+    const got = app.locals.resolveCard((req.body || {}).serial);
+    if (got.error) return res.status(got.code).json({ error: got.error });
+    const h = got.h;
+    if (h.role !== 'resident' || !h.flat) return bad(res, 'This card is not a resident card');
+    res.json({ name: h.name, flat: h.flat, wallet: { balance: W.balance(h.flat) } });
+  });
+
+  // Who is on wallet desk duty (committee can see; head or sysadmin assigns). Candidates: approved non-resident accounts.
+  const deskRow = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, position: u.role === 'admin' ? (u.position || 'sysadmin') : null, department: u.role === 'staff' ? (u.department || 'maintenance') : null, wallet_desk: !!u.wallet_desk });
+  app.get('/api/admin/wallet-desk', auth, admin, (req, res) => res.json(q("SELECT id, name, email, role, position, department, wallet_desk FROM users WHERE role!='resident' AND status='approved' ORDER BY wallet_desk DESC, role, name").map(deskRow)));
+  app.put('/api/admin/users/:id/wallet-desk', auth, admin, governance, (req, res) => {
+    const b = req.body || {};
+    if (typeof b.on !== 'boolean') return bad(res, 'Say on: true or on: false');
+    const u = one('SELECT * FROM users WHERE id=?', Number(req.params.id));
+    if (!u) return res.status(404).json({ error: 'Account not found' });
+    if (u.role === 'resident') return bad(res, 'Residents cannot be on the wallet desk. Choose a staff, guard, shop, laundry or committee account.');
+    if (b.on && u.status !== 'approved') return bad(res, 'That account is not active');
+    if (!!u.wallet_desk === b.on) return res.json(deskRow(u));
+    run('UPDATE users SET wallet_desk=? WHERE id=?', b.on ? 1 : 0, u.id);
+    log(req.user.id, 'user', u.id, b.on ? 'wallet_desk_assigned' : 'wallet_desk_removed', `${u.name} (${u.role})`);
+    notify(u.id, b.on ? 'You can now record wallet top-ups at the wallet desk' : 'You are no longer on the wallet desk');
+    res.json(deskRow({ ...u, wallet_desk: b.on ? 1 : 0 }));
   });
 
   // Corrections (head of committee or sysadmin): signed amount with a reason; never below 0.

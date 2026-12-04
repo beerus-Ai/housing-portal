@@ -330,3 +330,20 @@ test('BUG: committee can issue a card to a pending (unapproved) registrant, and 
     assert.notEqual((await guard.c('POST', '/api/gate/tap', { serial: 'AB20' })).status, 200, 'pending person should not pass the gate');
   } finally { t.close(); }
 });
+
+test('registration flat list: only flats with an approved owner, codes only, public', async () => {
+  const t = await boot();
+  try {
+    const pub = t.client();
+    assert.deepEqual((await pub('GET', '/api/register/flats')).body, { flats: [] }, 'empty society');
+    await t.resident('own1@x.test', 'B-202');
+    await t.resident('own2@x.test', 'A-101');
+    // a pending owner and an approved tenant do not add a flat
+    assert.equal((await pub('POST', '/api/register', { name: 'Pend', email: 'pend@x.test', flat: 'C-303', resident_type: 'owner', password: PW, consent: true })).status, 201);
+    const r = await pub('GET', '/api/register/flats');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { flats: ['A-101', 'B-202'] }, 'sorted, distinct, no names');
+    // a tenant can register into a listed flat
+    assert.equal((await pub('POST', '/api/register', { name: 'Ten', email: 'ten@x.test', flat: 'A-101', resident_type: 'tenant', password: PW, consent: true })).status, 201);
+  } finally { t.close(); }
+});

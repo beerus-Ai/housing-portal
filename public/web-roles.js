@@ -222,6 +222,7 @@
     HP.chart(document.getElementById('chGate'), { type: 'bar', title: 'Gate check-ins per day', labels: d.gate_daily.map(g => new Date(g.day + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'UTC' })), fullLabels: d.gate_daily.map(g => new Date(g.day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })), tableHead: 'Day', empty: 'No gate card check-ins in the last 14 days.',
       series: [{ label: 'Check-ins', color: C1, values: d.gate_daily.map(g => g.check_ins) }] });
   };
+  W.drawTrends = drawTrends; // the live poller redraws only the charts on Reports
   ACT.rlprint = () => window.print();
 
   // ---------- committee: Staff attendance
@@ -284,6 +285,8 @@
     try { B.dry = await HP.api('POST', `/api/admin/bulk/${B.type}`, { rows: B.rows, dry_run: true }); } catch (x) { R.err = x.message; }
     B.busy = false; render();
   };
+  const bkExamples = t => (t.examples && t.examples.length ? t.examples : [t.example]);
+  const bkCsv = t => [t.columns, ...bkExamples(t)].map(r => r.map(v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
   PAGES.bulk = async () => {
     if (!B.tpl) B.tpl = await HP.api('GET', '/api/admin/bulk/templates');
     const types = Object.entries(B.tpl).filter(([, t]) => !t.needs_head || isGov());
@@ -293,6 +296,10 @@
     const step1 = `<section class="form-card col bk-step"><h3>${ic('list-numbers')} 1. What are you uploading?</h3>
       ${field('bktype', 'Type', `<select class="input" id="bktype" style="max-width:520px">${types.map(([k, x]) => `<option value="${k}" ${k === B.type ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`)}
       <ul class="bk-cols">${cols}</ul>
+      <div class="col" style="gap:6px"><span class="muted sm">${ic('lightbulb')} Example: your file should look like this (first row is the header)</span>
+        <div class="bk-ex" style="overflow-x:auto"><table class="table sm"><thead><tr>${t.columns.map(c => `<th><code>${esc(c)}</code></th>`).join('')}</tr></thead>
+        <tbody>${bkExamples(t).map(r => `<tr>${t.columns.map((c, i) => `<td>${r[i] ? esc(r[i]) : '<span class="muted">(empty)</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="row"><button type="button" class="btn btn-ghost" data-act="bkexample">${ic('play')}Try the example</button><span class="muted sm">Fills the paste box with these rows so you can see the check before using your own file.</span></div></div>
       <div class="row"><button type="button" class="btn btn-secondary" data-act="bktpl">${ic('download-simple')}Download template</button><span class="muted sm">A CSV file: open it in Excel or Google Sheets, fill one row per ${B.type === 'residents' ? 'resident' : B.type === 'accounts' ? 'person' : 'item'}, then save as CSV.</span></div></section>`;
     const step2 = `<section class="form-card col bk-step"><h3>${ic('upload-simple')} 2. Upload the file</h3>
       <div class="row" style="gap:10px;flex-wrap:wrap"><label class="btn btn-primary bk-file">${ic('file-csv')}Choose CSV file<input type="file" id="bkfile" accept=".csv,text/csv" class="sr"></label>
@@ -319,7 +326,8 @@
     page(`<div class="rl">${head('Bulk upload', 'Add many residents, accounts, vendors or inventory items at once from a CSV file. Every row is checked before anything is saved.')}
       ${res ? '' : step1 + step2}${step3}${done}</div>`);
   };
-  ACT.bktpl = () => { const t = B.tpl[B.type]; saveCsv(`${B.type}-template.csv`, [t.columns, t.example]); };
+  ACT.bktpl = () => { const t = B.tpl[B.type]; saveCsv(`${B.type}-template.csv`, [t.columns, ...bkExamples(t)]); };
+  ACT.bkexample = async () => { B.paste = true; await render(); const ta = $('#bkpastein'); if (ta) { ta.value = bkCsv(B.tpl[B.type]); ta.focus(); } };
   ACT.bkpaste = () => { B.paste = !B.paste; render(); };
   ACT.bkpasteuse = () => { const v = ($('#bkpastein') || {}).value || ''; B.file = 'pasted rows'; B.paste = false; bulkLoad(v); };
   ACT.bkreset = () => { Object.assign(B, { rows: null, file: '', dry: null, result: null, paste: false }); R.err = ''; render(); };
@@ -389,7 +397,7 @@
   // Balance, freeze toggle (with an in-page confirm) and history for the signed-in card holder.
   const walletBlock = (card, wallet) => {
     const hasCard = !!(card && card.cards && card.cards.length), frozen = !!(card && card.frozen);
-    const bal = wallet ? `<div class="form-card col wl-bal ${frozen ? 'frozen' : ''}"><span class="muted sm">${ic('wallet')} Wallet for flat ${esc(wallet.flat)}</span><b class="wl-big">${esc(rupees(wallet.balance))}</b><span class="muted sm">Top up with cash or UPI at the committee office. Pay with your card at the tuck shop and the laundry counter.</span></div>` : '';
+    const bal = wallet ? `<div class="form-card col wl-bal ${frozen ? 'frozen' : ''}"><span class="muted sm">${ic('wallet')} Wallet for flat ${esc(wallet.flat)}</span><b class="wl-big">${esc(rupees(wallet.balance))}</b><span class="muted sm">Deposit cash or UPI at the wallet desk; it shows here once recorded. Pay with your card at the tuck shop and the laundry counter.</span></div>` : '';
     const ask = R.freezeAsk;
     const freeze = !hasCard ? '' : `<div class="form-card col wl-freeze ${frozen ? 'frozen' : ''}" aria-live="polite">${frozen
       ? `<b>${ic('snowflake')} Your card is frozen</b><span class="muted sm">It is refused at the gate, the shop, the laundry, the parcel desk and events until you unfreeze it.</span>`

@@ -10,7 +10,7 @@ import '../theme.dart';
 
 /// Counter for the tuck shop owner and the laundry service (docs/card-wallet-api.md). Tap the resident's community
 /// card (phone NFC, or type the number; a USB reader types it too), `POST /api/card/lookup` shows who it is and the
-/// flat's wallet, then sell items (shop) or take clothes in (laundry) and pay by cash, UPI, wallet or the account.
+/// flat's wallet, then sell items (shop) or take clothes in (laundry) and pay by cash, UPI or wallet.
 class CounterScreen extends StatefulWidget {
   const CounterScreen({super.key, this.nfc = true, this.api, this.role});
 

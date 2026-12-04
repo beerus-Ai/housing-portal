@@ -53,6 +53,12 @@ public class UserRepository {
                 .stream().map(UserRepository::map).toList();
     }
 
+    /** Flats with an approved owner: what a tenant or family member can join. Codes only. */
+    public List<String> ownerFlats() {
+        return db.list("SELECT DISTINCT flat FROM users WHERE role='resident' AND resident_type='owner' AND status='approved' AND flat IS NOT NULL AND flat<>'' ORDER BY flat")
+                .stream().map(r -> (String) r.get("flat")).toList();
+    }
+
     public boolean adminExists() {
         return db.one("SELECT id FROM users WHERE role='admin' LIMIT 1") != null;
     }

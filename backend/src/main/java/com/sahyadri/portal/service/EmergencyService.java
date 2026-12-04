@@ -36,6 +36,14 @@ public class EmergencyService {
         if (note.length() > 500) throw new ApiException(400, "Note must be 500 characters or fewer");
         long recent = db.count("SELECT COUNT(*) FROM emergencies WHERE user_id=? AND created_at >= ?", u.id(), TimeUtil.nowUtc().minusHours(1));
         if (recent >= 5) throw new ApiException(429, "Emergency limit reached: at most 5 alerts per hour. Please call the security desk directly.");
+        Map<String, Object> dup = db.one("SELECT e.id FROM emergencies e JOIN users x ON x.id=e.user_id WHERE e.type=? AND e.status='active'"
+                + " AND (e.user_id=? OR (x.flat=? AND x.flat<>'')) AND e.created_at >= ? ORDER BY e.id DESC LIMIT 1",
+                type, u.id(), u.flat() == null ? "" : u.flat(), TimeUtil.nowUtc().minusMinutes(5));
+        if (dup != null) { // same flat, same emergency within 5 minutes: hand back the first one, no second alert
+            long did = ((Number) dup.get("id")).longValue();
+            audit.log(u.id(), "emergency", did, "duplicate_ignored", type);
+            return -did;
+        }
         long id = db.insert("INSERT INTO emergencies(user_id,type,note,created_at) VALUES(?,?,?,?)", u.id(), type, note.isEmpty() ? null : note, TimeUtil.nowUtc());
         audit.log(u.id(), "emergency", id, "raised", type);
         String label = type.substring(0, 1).toUpperCase() + type.substring(1);

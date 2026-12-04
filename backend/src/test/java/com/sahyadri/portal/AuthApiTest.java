@@ -63,6 +63,19 @@ class AuthApiTest extends ApiTestBase {
     }
 
     @Test
+    void registerFlatsListsOnlyApprovedOwnerFlats() {
+        assertEquals(0, client().get("/api/register/flats").body().get("flats").size());
+        person("o1@example.test", "B-202", "owner");
+        person("o2@example.test", "A-101", "owner");
+        person("t1@example.test", "C-303", "tenant");
+        assertEquals(201, client().post("/api/register", Map.of("name", "P", "email", "p@example.test", "flat", "D-404", "resident_type", "owner", "password", PW, "consent", true)).status());
+        var r = client().get("/api/register/flats");
+        assertEquals(200, r.status());
+        assertEquals("[\"A-101\",\"B-202\"]", r.body().get("flats").toString());
+        assertEquals(1, r.body().size(), "flat codes only");
+    }
+
+    @Test
     void registrationValidationMessages() {
         var c = client();
         assertEquals("Name, valid email and flat are required", c.post("/api/register", Map.of("name", "", "email", "a@b.co", "flat", "A")).body().get("error").asText());

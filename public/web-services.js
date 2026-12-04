@@ -19,7 +19,7 @@
   // sale in progress and a half-filled top-up.
   const inCardBox = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('[data-cardbox]')); };
   const topupBusy = () => { const a = document.activeElement, amt = $('#svta'); return !!X.wflat || !!(amt && amt.value) || !!(a && a.closest && a.closest('.wl-topup')); };
-  W.noRedraw = (prev => () => (prev && prev()) || inCardBox() || (S.page === 'lcounter' && (X.lw != null || Object.keys(X.lc).length > 0)) || (S.page === 'wallets' && topupBusy()))(W.noRedraw);
+  W.noRedraw = (prev => () => (prev && prev()) || inCardBox() || (S.page === 'lcounter' && (X.lw != null || Object.keys(X.lc).length > 0)) || (['wallets', 'walletdesk'].includes(S.page) && topupBusy()))(W.noRedraw);
   const focusBox = sel => { const b = $(sel); if (b) b.focus({ preventScroll: true }); };
   // A card box: a form with one input, submitted with Enter (a USB reader or the Windows card reader types the number + Enter).
   const cardBox = (id, inputId, ph, extra = '') => `<form id="${id}" class="row nfc-type"><label class="sr" for="${inputId}">Card number</label><input class="input" id="${inputId}" name="serial" autocomplete="off" data-cardbox placeholder="${esc(ph)}" ${extra}>${'NDEFReader' in window ? `<button type="button" class="btn btn-secondary" data-act="svnfc" data-f="${id}">${ic('contactless-payment')}NFC</button>` : ''}<button class="btn btn-secondary">${ic('arrow-right')}Find</button></form>`;
@@ -27,11 +27,12 @@
   const cardErr = e => !e ? '' : `<div class="nfc-res bad wl-cerr" role="alert">${ic(/frozen/i.test(e.msg) ? 'snowflake' : 'x-circle')}<b>${esc(e.msg)}</b>${e.serial ? `<span class="muted">Card ${esc(e.serial)}</span>` : ''}</div>`;
   const cardFail = (x, serial) => ({ msg: x.message, serial, status: x.status });
   // Payment choice at a counter. Wallet is off (with the reason) when the balance does not cover the total.
-  const PAY_BTNS = [['cash', 'Cash', 'money'], ['upi', 'UPI', 'qr-code'], ['wallet', 'Wallet', 'wallet'], ['account', 'Maintenance account', 'receipt']];
-  const PAY_WORD = { cash: 'in cash', upi: 'by UPI', wallet: 'from the wallet', account: 'to the account' };
+  // Credit (the maintenance account) is no longer a payment (2026-12-05): cash, UPI or the flat's prepaid wallet.
+  const PAY_BTNS = [['cash', 'Cash', 'money'], ['upi', 'UPI', 'qr-code'], ['wallet', 'Wallet', 'wallet']];
+  const PAY_WORD = { cash: 'in cash', upi: 'by UPI', wallet: 'from the wallet' };
   const walletShort = (bal, total) => bal == null || Number(bal) < total;
   const payBtns = (k, cur, bal, total) => `<div class="row" style="gap:8px;flex-wrap:wrap" role="group" aria-label="Payment">${PAY_BTNS.map(([v, l, icn]) => { const off = v === 'wallet' && walletShort(bal, total), on = cur === v && !off; return `<button type="button" class="btn ${on ? 'btn-primary' : 'btn-secondary'}" data-act="svcpay" data-k="${k}" data-v="${v}" aria-pressed="${on}" ${off ? 'disabled' : ''}>${ic(icn)}${l}${v === 'wallet' && bal != null ? ` · ${esc(rupees(bal))}` : ''}</button>`; }).join('')}</div>
-    ${walletShort(bal, total) ? `<p class="muted sm wl-hint">${ic('wallet')} ${bal == null ? 'No wallet for this card.' : `Wallet balance ${esc(rupees(bal))} is less than the total. Top up with the committee or pay another way.`}</p>` : ''}`;
+    ${walletShort(bal, total) ? `<p class="muted sm wl-hint">${ic('wallet')} ${bal == null ? 'No wallet for this card.' : `Wallet balance ${esc(rupees(bal))} is less than the total. Top up at the wallet desk or pay another way.`}</p>` : ''}`;
   const payOf = (cur, bal, total) => (cur === 'wallet' && walletShort(bal, total) ? null : cur);
   const chargeLabel = (pay, total) => pay ? `Charge ${rupees(total)} ${PAY_WORD[pay]}` : 'Choose how they pay';
   const whoRow = (name, sub, bal) => `<div class="row sv-who"><span class="avatar">${esc(String(name || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span><span class="col" style="gap:0;flex:1;min-width:0"><b>${esc(name)}</b><span class="muted sm">${sub}</span></span>${bal != null ? `<span class="wl-chip" title="Wallet balance">${ic('wallet')}${esc(rupees(bal))}</span>` : ''}<button type="button" class="btn btn-ghost" data-act="svwhoclear">Clear</button></div>`;
@@ -51,13 +52,13 @@
   const PHOTOS = ['milk', 'bread', 'eggs', 'rice', 'tea', 'biscuits', 'detergent', 'soap', 'paneer', 'curd', 'butter', 'atta', 'sugar', 'chips', 'bananas', 'toothpaste', 'shampoo'];
   const photoSel = (id, cur) => `<select class="input" id="${id}" name="image"><option value="">No photo (icon)</option>${PHOTOS.map(p => `<option value="/img/shop/${p}.jpg" ${cur === `/img/shop/${p}.jpg` ? 'selected' : ''}>${esc(cap(p))}</option>`).join('')}</select>`;
   const CAT_IC = { groceries: 'basket', dairy: 'drop', snacks: 'cookie', household: 'broom', 'personal care': 'hand-soap', other: 'package' };
-  // How the order is received and paid (purchases are linked to the flat's finances).
+  // How the order is received and paid. 'account' (On account) is only in the history of orders placed before 2026-12-05.
   const PAY_LABEL = { cash: 'Cash', upi: 'UPI', wallet: 'Wallet', account: 'On account' };
   const payTag = o => { const st = o.payment_status; const [cls, t] = st === 'paid' ? ['tag-outline', `${PAY_LABEL[o.payment]} · paid`] : st === 'on_account' ? ['tag-accent-2', 'On account · in dues'] : ['tag-neutral', `${PAY_LABEL[o.payment] || 'Cash'} on ${o.fulfilment === 'pickup' ? 'pick-up' : 'delivery'}`]; return `<span class="tag ${cls}">${esc(t)}</span>`; };
   const fulTag = o => o.fulfilment ? `<span class="tag tag-outline">${ic(o.fulfilment === 'pickup' ? 'storefront' : o.fulfilment === 'counter' ? 'identification-card' : 'house')} ${o.fulfilment === 'pickup' ? 'Pick-up' : o.fulfilment === 'counter' ? 'At the counter (card)' : 'To the door'}</span>` : '';
-  // Delivery or pick-up and the payment method, with the credit left on the maintenance account.
-  const checkout = (credit, kind) => `<fieldset class="sv-choice"><legend>${kind === 'shop' ? 'How do you want it?' : 'Pickup and return'}</legend>${kind === 'shop' ? ['delivery', 'pickup'].map(v => `<label class="sv-opt ${X.ful === v ? 'on' : ''}"><input type="radio" name="fulfilment" value="${v}" ${X.ful === v ? 'checked' : ''} data-svful>${ic(v === 'pickup' ? 'storefront' : 'house')}<span><b>${v === 'pickup' ? 'Pick up at the shop' : 'Deliver to my door'}</b><span class="muted sm">${v === 'pickup' ? 'Collect it when it is ready' : 'Flat ' + esc(S.me.flat || '')}</span></span></label>`).join('') : '<p class="muted sm" style="margin:0">Collected from and returned to your door.</p>'}</fieldset>
-    <fieldset class="sv-choice"><legend>How will you pay?</legend>${['cash', 'upi', 'account'].map(v => { const off = v === 'account' && credit && credit.limit <= 0; return `<label class="sv-opt ${X.pay === v ? 'on' : ''} ${off ? 'off' : ''}"><input type="radio" name="payment" value="${v}" ${X.pay === v ? 'checked' : ''} ${off ? 'disabled' : ''} data-svpay>${ic(v === 'cash' ? 'money' : v === 'upi' ? 'qr-code' : 'receipt')}<span><b>${v === 'cash' ? 'Cash' : v === 'upi' ? 'UPI' : 'Add to my maintenance account'}</b><span class="muted sm">${v === 'account' ? (credit ? (credit.limit > 0 ? `Pay later with your dues · ${rupees(Math.max(0, credit.limit - credit.used))} of ${rupees(credit.limit)} credit left` : 'Credit is switched off') : 'Pay later with your dues') : `Pay when you ${kind === 'shop' && X.ful === 'pickup' ? 'collect' : 'receive'} it`}</span></span></label>`; }).join('')}</fieldset>`;
+  // Delivery or pick-up and the payment method: cash or UPI on handover, or the flat's prepaid wallet (paid at once).
+  const checkout = (wallet, kind, total) => `<fieldset class="sv-choice"><legend>${kind === 'shop' ? 'How do you want it?' : 'Pickup and return'}</legend>${kind === 'shop' ? ['delivery', 'pickup'].map(v => `<label class="sv-opt ${X.ful === v ? 'on' : ''}"><input type="radio" name="fulfilment" value="${v}" ${X.ful === v ? 'checked' : ''} data-svful>${ic(v === 'pickup' ? 'storefront' : 'house')}<span><b>${v === 'pickup' ? 'Pick up at the shop' : 'Deliver to my door'}</b><span class="muted sm">${v === 'pickup' ? 'Collect it when it is ready' : 'Flat ' + esc(S.me.flat || '')}</span></span></label>`).join('') : '<p class="muted sm" style="margin:0">Collected from and returned to your door.</p>'}</fieldset>
+    <fieldset class="sv-choice"><legend>How will you pay?</legend>${['cash', 'upi', 'wallet'].map(v => { const bal = wallet ? Number(wallet.balance) : null, off = v === 'wallet' && (bal == null || bal < total); return `<label class="sv-opt ${X.pay === v && !off ? 'on' : ''} ${off ? 'off' : ''}"><input type="radio" name="payment" value="${v}" ${X.pay === v && !off ? 'checked' : ''} ${off ? 'disabled' : ''} data-svpay>${ic(v === 'cash' ? 'money' : v === 'upi' ? 'qr-code' : 'wallet')}<span><b>${v === 'cash' ? 'Cash' : v === 'upi' ? 'UPI' : 'Pay from my wallet'}</b><span class="muted sm">${v === 'wallet' ? (bal == null ? 'No wallet for your flat yet' : off ? `Balance ${rupees(bal)} is less than the total. Deposit cash or UPI at the wallet desk.` : `Paid at once · balance ${rupees(bal)}`) : `Pay when you ${kind === 'shop' && X.ful === 'pickup' ? 'collect' : 'receive'} it`}</span></span></label>`; }).join('')}</fieldset>`;
   const lines = o => (o.lines || []).map(l => `${l.qty} × ${esc(l.name || l.item)}`).join(', ');
   const steps = cur => { const n = LAUNDRY_STEPS.findIndex(s => s[0] === cur); return `<span class="sv-steps" aria-label="Stage: ${esc(cap(cur))}">${LAUNDRY_STEPS.map(([k, l], i) => `<span class="sv-step ${i <= n ? 'on' : ''}"><i></i>${esc(l)}</span>`).join('')}</span>`; };
 
@@ -65,7 +66,7 @@
   // Tuck shop
   // =====================================================================
   PAGES.shop = async () => {
-    const [items, orders, credit] = await Promise.all([V.items(), V.orders(), isRes() ? HP.api('GET', '/api/credit').catch(() => null) : null]);
+    const [items, orders, wallet] = await Promise.all([V.items(), V.orders(), isRes() ? HP.api('GET', '/api/wallet').catch(() => null) : null]);
     if (isRes()) {
       const cartLines = Object.entries(X.cart).map(([id, qty]) => ({ it: items.find(i => i.id === Number(id)), qty })).filter(x => x.it && x.qty > 0);
       const total = cartLines.reduce((t, x) => t + x.it.price * x.qty, 0);
@@ -74,12 +75,12 @@
         <span class="sv-qty">${q ? `<button class="btn btn-secondary" data-act="svcart" data-id="${i.id}" data-d="-1" aria-label="One less ${esc(i.name)}">${ic('minus')}</button><b aria-live="polite">${q}</b>` : ''}<button class="btn btn-primary" data-act="svcart" data-id="${i.id}" data-d="1" ${q >= i.stock ? 'disabled' : ''} aria-label="Add ${esc(i.name)}">${ic('plus')}</button></span></article>`; };
       const mine = orders.slice(0, 8).map(o => `<div class="list-row sv-order"><span class="tile">${ic('shopping-bag')}</span><span class="col" style="gap:2px;flex:1;min-width:0"><span class="muted xs">#${o.id} · ${esc(stamp(o.created_at))}</span><span>${lines(o)}</span><span class="row" style="gap:6px"><b>${esc(rupees(o.total))}</b>${fulTag(o)}${payTag(o)}</span></span>
         <span class="sv-state">${tag(o.status, SHOP_TAG)}</span><span class="row-acts">${o.status === 'placed' ? `<button class="btn btn-secondary" data-act="svshopst" data-id="${o.id}" data-s="cancelled">Cancel</button>` : ''}</span></div>`).join('');
-      return page(`<div class="rl">${head('Tuck shop', 'Everyday groceries from the society shop. Delivered to your door or ready to pick up; pay cash, UPI or on your maintenance account.')}
+      return page(`<div class="rl">${head('Tuck shop', 'Everyday groceries from the society shop. Delivered to your door or ready to pick up; pay cash or UPI on delivery, or from your wallet.')}
         <div class="sv-shop"><div class="sv-grid">${items.map(card).join('') || '<p class="muted">The shop has no items yet.</p>'}</div>
         <aside class="form-card col sv-cart"><h3 style="margin:0">${ic('shopping-cart')} Your basket</h3>
           ${cartLines.length ? cartLines.map(x => `<div class="row" style="justify-content:space-between"><span>${x.qty} × ${esc(x.it.name)}</span><b>${esc(rupees(x.it.price * x.qty))}</b></div>`).join('') : '<p class="muted" style="margin:0">Tap + to add items.</p>'}
           <div class="row sv-total"><span>Total</span><b>${esc(rupees(total))}</b></div>
-          <form id="svorder" class="col" style="gap:var(--space-2)">${checkout(credit, 'shop')}${field('svnote', 'Note (optional)', '<input class="input" id="svnote" name="note" maxlength="300" placeholder="e.g. Ring the bell twice">')}
+          <form id="svorder" class="col" style="gap:var(--space-2)">${checkout(wallet, 'shop', total)}${field('svnote', 'Note (optional)', '<input class="input" id="svnote" name="note" maxlength="300" placeholder="e.g. Ring the bell twice">')}
           ${errLine()}<button class="btn btn-primary btn-lg" ${cartLines.length ? '' : 'disabled'}>${ic('paper-plane-tilt')}Place order</button></form></aside></div>
         <section class="col" style="gap:var(--space-2)"><h2>Your orders</h2>${mine || '<p class="muted">No orders yet.</p>'}</section></div>`);
     }
@@ -107,10 +108,10 @@
     const wBal = X.who && X.who.wallet_balance != null ? Number(X.who.wallet_balance) : null, cPay = payOf(X.cpay, wBal, cTotal);
     const counter = !isShop() ? '' : `<section class="form-card col sv-counter"><h2 style="margin:0">${ic('identification-card')} Counter sale with a community card</h2>
       ${cardBox('svcard', 'svcs', "Tap the resident's card (or type its number)", `value="${esc(X.who ? X.who.serial : '')}"`)}${cardErr(X.cerr)}
-      ${X.who ? `${whoRow(X.who.name, `Flat ${esc(X.who.flat)} · credit ${esc(rupees(X.who.credit_used))} of ${esc(rupees(X.who.credit_limit || 0))} used`, wBal)}
+      ${X.who ? `${whoRow(X.who.name, `Flat ${esc(X.who.flat)}`, wBal)}
         <div class="sv-counter-items">${items.filter(i => i.active).map(i => `<div class="row sv-rate">${i.image ? `<img class="sv-thumb" src="${esc(i.image)}" alt="">` : ''}<span style="flex:1">${esc(i.name)} <span class="muted sm">${esc(rupees(i.price))} · ${esc(i.stock)} left</span></span><span class="sv-qty">${X.counter[i.id] ? `<button type="button" class="btn btn-secondary" data-act="svctr" data-id="${i.id}" data-d="-1" aria-label="One less">${ic('minus')}</button><b>${X.counter[i.id]}</b>` : ''}<button type="button" class="btn btn-primary" data-act="svctr" data-id="${i.id}" data-d="1" ${(X.counter[i.id] || 0) >= i.stock ? 'disabled' : ''} aria-label="Add ${esc(i.name)}">${ic('plus')}</button></span></div>`).join('')}</div>
         ${payBtns('shop', X.cpay, wBal, cTotal)}
-        <div class="row sv-total"><span>Total</span><b>${esc(rupees(cTotal))}</b></div><button type="button" class="btn btn-primary btn-lg" data-act="svcharge" ${cLines.length && cPay ? '' : 'disabled'}>${ic('check')}${esc(chargeLabel(cPay, cTotal))}</button>` : '<p class="muted sm" style="margin:0">Tap a resident\'s card to sell at the counter and charge cash, UPI, their wallet or their maintenance account.</p>'}</section>`;
+        <div class="row sv-total"><span>Total</span><b>${esc(rupees(cTotal))}</b></div><button type="button" class="btn btn-primary btn-lg" data-act="svcharge" ${cLines.length && cPay ? '' : 'disabled'}>${ic('check')}${esc(chargeLabel(cPay, cTotal))}</button>` : '<p class="muted sm" style="margin:0">Tap a resident\'s card to sell at the counter and charge cash, UPI or their wallet.</p>'}</section>`;
     const shopHero = isShop() ? HP.hero({ theme: 'shop', name: S.me.name, kicker: `Tuck shop · ${HP.todayLabel()}`, line: open.length ? `<b>${open.length} order${open.length > 1 ? 's' : ''}</b> to prepare · ${items.filter(i => i.stock <= 3).length} item(s) low on stock` : 'No orders waiting. Stock looks after itself as residents order.', actions: [] }) : '';
     page(`<div class="rl">${shopHero}${head('Tuck shop', isShop() ? `${open.length} open order${open.length === 1 ? '' : 's'}. Prepare, then mark delivered.` : `${open.length} open order${open.length === 1 ? '' : 's'} at the tuck shop.`)}
       ${isShop() ? counter : watch.split('\n')[0]}<section class="col" style="gap:var(--space-2)"><h2>${isShop() ? 'Orders to handle' : 'Open orders'}</h2>${queue || '<p class="muted">No open orders.</p>'}</section>${stock}${isShop() ? '' : watch.split('\n').slice(1).join('')}</div>`);
@@ -147,17 +148,17 @@
   // Laundry service
   // =====================================================================
   PAGES.laundry = async () => {
-    const [rates, orders, credit] = await Promise.all([V.rates(), V.laundry(), isRes() ? HP.api('GET', '/api/credit').catch(() => null) : null]);
+    const [rates, orders, wallet] = await Promise.all([V.rates(), V.laundry(), isRes() ? HP.api('GET', '/api/wallet').catch(() => null) : null]);
     if (isRes()) {
       const total = rates.reduce((t, r) => t + r.price * (X.wash[r.id] || 0), 0);
       const today = istToday();
       const mine = orders.slice(0, 8).map(o => `<article class="form-card col sv-wash"><div class="row" style="justify-content:space-between"><span class="muted sm">#${o.id} · pickup ${esc(day(o.pickup_date))}, ${esc(o.pickup_slot)}</span><span class="row" style="gap:6px"><b>${esc(rupees(o.total))}</b>${payTag(o)}</span></div>
         <span>${lines(o)}</span>${o.status === 'cancelled' ? '<span class="tag tag-neutral">Cancelled</span>' : steps(o.status)}${o.status === 'requested' ? `<button class="link-btn" data-act="svwashst" data-id="${o.id}" data-s="cancelled" style="align-self:flex-start">Cancel pickup</button>` : ''}</article>`).join('');
-      return page(`<div class="rl">${head('Laundry', 'Book a pickup. Clothes come back washed and ironed; pay on delivery or on your maintenance account.')}
+      return page(`<div class="rl">${head('Laundry', 'Book a pickup. Clothes come back washed and ironed; pay cash or UPI on delivery, or from your wallet.')}
         <div class="split-eq" style="align-items:start"><form id="svwash" class="form-card col"><h3 style="margin:0">${ic('t-shirt')} Book a pickup</h3>
           <div class="col sv-rates">${rates.map(r => `<div class="row sv-rate"><span style="flex:1">${esc(r.item)} <span class="muted sm">${esc(rupees(r.price))}</span></span><span class="sv-qty">${X.wash[r.id] ? `<button type="button" class="btn btn-secondary" data-act="svwash" data-id="${r.id}" data-d="-1" aria-label="One less">${ic('minus')}</button><b>${X.wash[r.id]}</b>` : ''}<button type="button" class="btn btn-primary" data-act="svwash" data-id="${r.id}" data-d="1" aria-label="Add ${esc(r.item)}">${ic('plus')}</button></span></div>`).join('') || '<p class="muted">No laundry prices yet.</p>'}</div>
           <div class="two">${field('svwd', 'Pickup date', `<input class="input" id="svwd" name="pickup_date" type="date" min="${today}" value="${today}" required>`)}${field('svws', 'Time', `<select class="input" id="svws" name="pickup_slot"><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select>`)}</div>
-          ${field('svwn', 'Note (optional)', '<input class="input" id="svwn" name="note" maxlength="300" placeholder="e.g. Starch the shirts">')}${checkout(credit, 'laundry')}
+          ${field('svwn', 'Note (optional)', '<input class="input" id="svwn" name="note" maxlength="300" placeholder="e.g. Starch the shirts">')}${checkout(wallet, 'laundry', total)}
           <div class="row sv-total"><span>Total</span><b>${esc(rupees(total))}</b></div>${errLine()}<button class="btn btn-primary btn-lg" ${total ? '' : 'disabled'}>${ic('calendar-check')}Book pickup</button></form>
           <section class="col" style="gap:var(--space-3)"><h2>Your laundry</h2>${mine || '<p class="muted">No laundry booked yet.</p>'}</section></div></div>`);
     }
@@ -183,15 +184,14 @@
     const rates = (await V.rates()).filter(r => r.active);
     const w = X.lw, bal = w && w.wallet ? Number(w.wallet.balance) : null;
     const picked = rates.filter(r => X.lc[r.id] > 0), total = picked.reduce((t, r) => t + r.price * X.lc[r.id], 0), pay = payOf(X.lpay, bal, total);
-    const credit = w && w.credit ? ` · credit ${esc(rupees(w.credit.used))} of ${esc(rupees(w.credit.limit || 0))} used` : '';
     page(`<div class="rl">${HP.hero({ theme: 'wash', name: S.me.name, kicker: `Laundry counter · ${HP.todayLabel()}`, line: 'Tap the resident\'s card, add the clothes they hand over, and take payment.', actions: [] })}
       <section class="form-card col sv-counter"><h2 style="margin:0">${ic('identification-card')} Hand-over with a community card</h2>
         ${cardBox('svlcard', 'svlcs', "Tap the resident's card (or type its number)", `value="${esc(w ? w.serial : '')}"`)}${cardErr(X.lerr)}
-        ${w ? `${whoRow(w.name, `Flat ${esc(w.flat)}${credit}`, bal)}
+        ${w ? `${whoRow(w.name, `Flat ${esc(w.flat)}`, bal)}
           <div class="sv-counter-items">${rates.map(r => `<div class="row sv-rate"><span style="flex:1">${esc(r.item)} <span class="muted sm">${esc(rupees(r.price))}</span></span><span class="sv-qty">${X.lc[r.id] ? `<button type="button" class="btn btn-secondary" data-act="svlc" data-id="${r.id}" data-d="-1" aria-label="One less ${esc(r.item)}">${ic('minus')}</button><b>${X.lc[r.id]}</b>` : ''}<button type="button" class="btn btn-primary" data-act="svlc" data-id="${r.id}" data-d="1" ${(X.lc[r.id] || 0) >= 50 ? 'disabled' : ''} aria-label="Add ${esc(r.item)}">${ic('plus')}</button></span></div>`).join('') || '<p class="muted">No laundry prices yet. Add them under Laundry orders.</p>'}</div>
           ${payBtns('laundry', X.lpay, bal, total)}
           <div class="row sv-total"><span>Total</span><b>${esc(rupees(total))}</b></div><button type="button" class="btn btn-primary btn-lg" data-act="svlcharge" ${picked.length && pay ? '' : 'disabled'}>${ic('check')}${esc(chargeLabel(pay, total))}</button>`
-        : '<p class="muted sm" style="margin:0">Tap a resident\'s card to take their laundry at the counter and charge cash, UPI, their wallet or their maintenance account.</p>'}</section></div>`);
+        : '<p class="muted sm" style="margin:0">Tap a resident\'s card to take their laundry at the counter and charge cash, UPI or their wallet.</p>'}</section></div>`);
     if (!w) focusBox('#svlcs');
   };
   const laundryLookUp = async serial => {
@@ -424,27 +424,50 @@
   ACT.svevcancel = async el => { try { await V.cancelEvent(el.dataset.id); toast('Event cancelled; guests told'); } catch (x) { toast(x.message, 'error'); } render(); };
 
   // =====================================================================
-  // Wallets (committee): prepaid balance per flat, top-ups in cash or UPI, history per flat
+  // Wallets (committee) and Wallet desk (a non-resident account the head or sysadmin assigned, users.wallet_desk):
+  // prepaid balance per flat, deposits of cash or UPI handed over in person, history per flat. Only the committee page
+  // has the governance "Wallet desk" section to assign people. Resident "My wallet": balance and history.
   // =====================================================================
-  PAGES.wallets = async () => {
-    const [ws, hist] = await Promise.all([HP.api('GET', '/api/admin/wallets'), X.wsel ? HP.api('GET', `/api/admin/wallets/${encodeURIComponent(X.wsel)}`).catch(x => ({ error: x.message })) : null]);
+  const deskMode = () => S.page === 'walletdesk';
+  const deskRole = u => u.role === 'admin' ? `Committee ${u.position || 'sysadmin'}` : u.role === 'staff' ? `Staff · ${u.department || 'maintenance'}` : cap(u.role);
+  const walletsPage = async desk => {
+    const gov = !desk && W.isGov();
+    const [ws, hist, people] = await Promise.all([desk ? HP.api('GET', '/api/wallet-desk/wallets') : HP.api('GET', '/api/admin/wallets'),
+      X.wsel ? (desk ? HP.api('GET', `/api/wallet-desk/wallets/${encodeURIComponent(X.wsel)}`) : HP.api('GET', `/api/admin/wallets/${encodeURIComponent(X.wsel)}`)).catch(x => ({ error: x.message })) : null,
+      gov ? HP.api('GET', '/api/admin/wallet-desk').catch(() => null) : null]);
     const sum = ws.reduce((t, w) => t + (Number(w.balance) || 0), 0);
     const rows = ws.map(w => `<tr class="${X.wsel === w.flat ? 'wl-on' : ''}"><td><button type="button" class="link-btn" data-act="svwalflat" data-flat="${esc(w.flat)}" aria-label="History of flat ${esc(w.flat)}">Flat ${esc(w.flat)}</button></td><td class="wl-num">${esc(rupees(w.balance))}</td><td class="muted sm">${w.last_at ? esc(stamp(w.last_at)) : 'No activity yet'}</td></tr>`);
     const histPanel = !X.wsel ? '' : `<section class="form-card col wl-hist" aria-label="Wallet of flat ${esc(X.wsel)}"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Flat ${esc(X.wsel)}</h2>${hist && !hist.error ? `<b class="wl-big">${esc(rupees(hist.balance))}</b>` : ''}<button type="button" class="btn btn-ghost" data-act="svwalclose">${ic('x')}Close</button></div>
       ${hist && hist.error ? `<p class="err" role="alert">${esc(hist.error)}</p>` : W.walletHistory(hist && hist.tx, 'No wallet activity for this flat yet.')}</section>`;
     const tap = X.wtap;
     const topup = `<section class="form-card col wl-topup"><h2 style="margin:0">${ic('plus-circle')} Record a top-up</h2>
-      <p class="muted sm" style="margin:0">Cash or UPI handed to the committee. The flat is told at once.</p>
+      <p class="muted sm" style="margin:0">${desk ? 'Cash or UPI a resident hands you in person. The flat is told at once.' : 'Cash or UPI handed over in person, to the committee or the wallet desk. The flat is told at once.'}</p>
       <form id="svtopup" class="col" style="gap:var(--space-2)">${field('svtf', 'Flat', `<select class="input" id="svtf" name="flat" required><option value="">Choose a flat</option>${ws.map(w => `<option value="${esc(w.flat)}" ${X.wflat === w.flat ? 'selected' : ''}>Flat ${esc(w.flat)} · ${esc(rupees(w.balance))}</option>`).join('')}</select>`)}</form>
       <div class="col wl-tap"><span class="muted sm">or tap the resident's card</span>${cardBox('svwtap', 'svwts', "Tap the resident's card to fill the flat")}
         <p class="sm wl-tapres" id="svwtapres" role="status">${tap ? (tap.err ? `<span class="err">${esc(tap.err.msg)}</span>` : `${ic('check-circle')} Card of <b>${esc(tap.name)}</b>, flat ${esc(tap.flat)}`) : ''}</p></div>
       <div class="two">${field('svta', 'Amount (₹)', '<input class="input" id="svta" name="amount" form="svtopup" type="number" min="1" max="50000" step="0.01" required inputmode="decimal">', '1 to 50,000')}${field('svtm', 'Method', '<select class="input" id="svtm" name="method" form="svtopup"><option value="cash">Cash</option><option value="upi">UPI</option></select>')}</div>
       ${field('svtr', 'Reference (optional)', '<input class="input" id="svtr" name="reference" form="svtopup" maxlength="80" placeholder="UPI transaction id or receipt number">')}
       <p class="err" id="svterr" role="alert"></p><div class="row"><button class="btn btn-primary btn-lg" form="svtopup">${ic('wallet')}Add to wallet</button></div></section>`;
-    page(`<div class="rl">${head('Wallets', `Prepaid community card wallets: ${ws.length} flat${ws.length === 1 ? '' : 's'}, ${rupees(sum)} held in total.`)}
-      <div class="split-eq wl-grid" style="align-items:start">${topup}<div class="col" style="gap:var(--space-3)">${histPanel}
+    const onDuty = (people || []).filter(u => u.wallet_desk), others = (people || []).filter(u => !u.wallet_desk);
+    const deskSec = !people ? '' : `<section class="form-card col wl-desk" aria-label="Wallet desk"><h2 style="margin:0">${ic('user-gear')} Wallet desk</h2>
+      <p class="muted sm" style="margin:0">People who may record deposits besides the committee: staff, guards, the shop, the laundry or a member. They cannot adjust a wallet.</p>
+      ${onDuty.length ? `<div class="col" style="gap:4px">${onDuty.map(u => `<div class="row wl-desk-row" style="gap:8px"><span class="col" style="gap:0;flex:1;min-width:0"><b>${esc(u.name)}</b><span class="muted sm">${esc(deskRole(u))}</span></span><button type="button" class="btn btn-secondary" data-act="svdeskoff" data-id="${esc(u.id)}" aria-label="Remove ${esc(u.name)} from the wallet desk">${ic('x')}Remove</button></div>`).join('')}</div>` : '<p class="muted sm" style="margin:0">Nobody is assigned yet. Only the committee records deposits.</p>'}
+      ${others.length ? `<form id="svdesk" class="row" style="gap:8px;flex-wrap:wrap"><label class="sr" for="svdeskp">Account to assign</label><select class="input" id="svdeskp" name="user" required style="flex:1;min-width:200px"><option value="">Choose an account</option>${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(deskRole(u))}</option>`).join('')}</select><button class="btn btn-primary">${ic('plus')}Assign</button></form>` : ''}</section>`;
+    page(`<div class="rl">${desk ? head('Wallet desk', `Record cash or UPI that residents hand over in person. ${ws.length} flat${ws.length === 1 ? '' : 's'}.`) : head('Wallets', `Prepaid community card wallets: ${ws.length} flat${ws.length === 1 ? '' : 's'}, ${rupees(sum)} held in total.`)}
+      <div class="split-eq wl-grid" style="align-items:start"><div class="col" style="gap:var(--space-3)">${topup}${deskSec}</div><div class="col" style="gap:var(--space-3)">${histPanel}
         <section class="col" style="gap:var(--space-2)"><h2>Balances</h2>${`<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Flat</th><th scope="col">Balance</th><th scope="col">Last activity</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="3" class="muted">No flats with approved residents yet.</td></tr>'}</tbody></table></div>`}</section></div></div></div>`);
     if (!X.wflat) focusBox('#svwts');
+  };
+  PAGES.wallets = () => walletsPage(false);
+  PAGES.walletdesk = () => walletsPage(true);
+  ACT.svdeskoff = async el => { try { await HP.api('PUT', `/api/admin/users/${Number(el.dataset.id)}/wallet-desk`, { on: false }); toast('Removed from the wallet desk'); } catch (x) { toast(x.message, 'error'); } render(); };
+  PAGES.mywallet = async () => {
+    const w = await HP.api('GET', '/api/wallet');
+    page(`<div class="rl">${head('My wallet', `Prepaid wallet for flat ${w.flat}, shared by everyone in your flat.`)}
+      <div class="split-eq wl-grid" style="align-items:start"><div class="form-card col wl-bal"><span class="muted sm">${ic('wallet')} Balance · flat ${esc(w.flat)}</span><b class="wl-big">${esc(rupees(w.balance))}</b>
+        <span class="sm"><b>Deposit cash or UPI at the wallet desk; it shows here once recorded.</b></span>
+        <span class="muted sm">Pay from the wallet at the tuck shop and the laundry, online or with your community card at the counter. Cancelled orders are refunded here.</span></div>
+        <section class="col" style="gap:var(--space-2)"><h2>History</h2>${W.walletHistory(w.tx, 'No wallet activity yet. Your first deposit will show here once it is recorded.')}</section></div></div>`);
   };
   ACT.svwalflat = el => { X.wsel = el.dataset.flat; render(); };
   ACT.svwalclose = () => { X.wsel = null; render(); };
@@ -453,8 +476,8 @@
     if (!serial) return;
     const out = $('#svwtapres'), sel = $('#svtf');
     try {
-      const r = await HP.api('POST', '/api/card/lookup', { serial });
-      if (r.role !== 'resident' || !r.flat) throw Object.assign(new Error(`This card belongs to ${r.name}, who is not a resident with a flat.`), { status: 400 });
+      const r = deskMode() ? await HP.api('POST', '/api/wallet-desk/lookup', { serial }) : await HP.api('POST', '/api/card/lookup', { serial });
+      if ((r.role && r.role !== 'resident') || !r.flat) throw Object.assign(new Error(`This card belongs to ${r.name}, who is not a resident with a flat.`), { status: 400 });
       if (sel && ![...sel.options].some(o => o.value === r.flat)) throw new Error(`Flat ${r.flat} has no approved resident yet.`);
       X.wtap = { name: r.name, flat: r.flat }; X.wflat = r.flat;
       if (sel) sel.value = r.flat;
@@ -479,12 +502,14 @@
     svtopup: async f => {
       const ferr = $('#svterr'); if (ferr) ferr.textContent = '';
       try {
-        const r = await HP.api('POST', '/api/admin/wallet/topup', { flat: f.flat.value, amount: Number(f.amount.value), method: f.method.value, reference: f.reference.value.trim() || undefined });
+        const body = { flat: f.flat.value, amount: Number(f.amount.value), method: f.method.value, reference: f.reference.value.trim() || undefined };
+        const r = deskMode() ? await HP.api('POST', '/api/wallet-desk/topup', body) : await HP.api('POST', '/api/admin/wallet/topup', body);
         toast(`${rupees(f.amount.value)} added to flat ${r.flat}. Balance ${rupees(r.balance)}.`);
         X.wsel = r.flat; X.wflat = ''; X.wtap = null;
       } catch (x) { if (ferr) ferr.textContent = x.message; return false; }
     },
-    svorder: async f => { const items = Object.entries(X.cart).map(([id, qty]) => ({ id: Number(id), qty })); const r = await V.order({ items, note: f.note.value, fulfilment: X.ful, payment: X.pay }); X.cart = {}; toast(r.payment === 'account' ? `Order #${r.id} placed: ${rupees(r.total)} added to your maintenance account` : `Order #${r.id} placed: ${rupees(r.total)}, pay ${PAY_LABEL[r.payment]} on ${r.fulfilment === 'pickup' ? 'pick-up' : 'delivery'}`); },
+    svdesk: async f => { try { await HP.api('PUT', `/api/admin/users/${Number(f.user.value)}/wallet-desk`, { on: true }); toast('Assigned to the wallet desk. They can record deposits now.'); } catch (x) { toast(x.message, 'error'); return false; } },
+    svorder: async f => { const items = Object.entries(X.cart).map(([id, qty]) => ({ id: Number(id), qty })); const r = await V.order({ items, note: f.note.value, fulfilment: X.ful, payment: X.pay }); X.cart = {}; toast(r.payment === 'wallet' ? `Order #${r.id} placed: ${rupees(r.total)} paid from your wallet` : `Order #${r.id} placed: ${rupees(r.total)}, pay ${PAY_LABEL[r.payment]} on ${r.fulfilment === 'pickup' ? 'pick-up' : 'delivery'}`); },
     svitem: async f => { await V.addItem({ name: f.name.value, category: f.category.value, price: Number(f.price.value), stock: Number(f.stock.value), unit: f.unit.value, description: f.description.value.trim(), image: f.image.value || null }); toast('Item added'); },
     svitemedit: async f => { await V.updateItem(f.dataset.id, { name: f.name.value.trim(), category: f.category.value, price: Number(f.price.value), stock: Number(f.stock.value), unit: f.unit.value.trim(), description: f.description.value.trim(), active: f.active.checked, image: f.image.value || null }); X.itemEdit = null; toast('Saved'); },
     svwash: async f => { const items = Object.entries(X.wash).map(([id, qty]) => ({ id: Number(id), qty })); const r = await V.bookLaundry({ pickup_date: f.pickup_date.value, pickup_slot: f.pickup_slot.value, note: f.note.value, items, payment: X.pay }); X.wash = {}; toast(`Pickup #${r.id} booked: ${rupees(r.total)}`); },

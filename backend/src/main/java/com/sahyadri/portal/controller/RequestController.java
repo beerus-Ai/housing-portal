@@ -57,7 +57,7 @@ public class RequestController {
     }
 
     @PostMapping("/api/requests")
-    public ResponseEntity<Map<String, Long>> create(@AuthenticationPrincipal User user, HttpServletRequest req, Body body) {
+    public ResponseEntity<Map<String, Object>> create(@AuthenticationPrincipal User user, HttpServletRequest req, Body body) {
         guard.permission(user, "request.create");
         MultipartHttpServletRequest m = multipart(req);
         String category, title, description;
@@ -77,9 +77,15 @@ public class RequestController {
             title = body.str("title", 120);
             description = body.str("description", 2000);
         }
+        if (CATEGORY_OK.test(category) && !title.isEmpty()) {
+            long dup = service.duplicateOf(user, category, title);
+            if (dup > 0) return ResponseEntity.ok(Map.<String, Object>of("id", dup, "duplicate", true));
+        }
         long id = service.create(user, category, title, description, photo);
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("id", id));
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.<String, Object>of("id", id));
     }
+
+    private static final java.util.function.Predicate<String> CATEGORY_OK = c -> c != null && RequestService.CATEGORIES.contains(c);
 
     private static String orEmpty(String s) {
         return s == null ? "" : s;

@@ -4,11 +4,13 @@ import com.sahyadri.portal.dto.Ok;
 import com.sahyadri.portal.dto.PublicUser;
 import com.sahyadri.portal.dto.SocietySettings;
 import com.sahyadri.portal.repository.User;
+import com.sahyadri.portal.repository.UserRepository;
 import com.sahyadri.portal.security.SessionSupport;
 import com.sahyadri.portal.service.AuthService;
 import com.sahyadri.portal.service.SettingsService;
 import com.sahyadri.portal.support.Body;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,10 +23,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
     private final AuthService auth;
     private final SettingsService settings;
+    private final UserRepository users;
 
-    public AuthController(AuthService auth, SettingsService settings) {
+    public AuthController(AuthService auth, SettingsService settings, UserRepository users) {
         this.auth = auth;
         this.settings = settings;
+        this.users = users;
+    }
+
+    /** Flats a tenant or family member can join (approved owner). Codes only, never names. */
+    @GetMapping("/api/register/flats")
+    public Map<String, List<String>> registerFlats() {
+        return Map.of("flats", users.ownerFlats());
     }
 
     @PostMapping("/api/register")

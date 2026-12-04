@@ -30,7 +30,7 @@
       <form id="stgeneral" class="col st-form">${field('stn', 'Society name', `<input class="input" id="stn" name="society_name" required maxlength="100" value="${esc(s.society_name)}">`)}
       ${field('stk', 'Type of society', `<select class="input" id="stk" name="society_kind">${kinds.map(k => `<option ${k === s.society_kind ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>`)}
       ${field('stal', 'Cost approval limit (rupees)', `<input class="input" id="stal" name="approval_limit" type="number" min="0" step="1" inputmode="numeric" style="max-width:220px" value="${esc(s.approval_limit != null ? s.approval_limit : 10000)}">`, 'Cost estimates above this amount wait for the head of committee to approve.')}
-      ${field('stcl', 'Resident credit limit (rupees)', `<input class="input" id="stcl" name="credit_limit" type="number" min="0" step="1" inputmode="numeric" style="max-width:220px" value="${esc(s.credit_limit != null ? s.credit_limit : 3000)}">`, 'Most a flat can owe for tuck shop and laundry bought on its maintenance account. 0 switches credit off.')}
+      ${field('stcl', 'Resident credit limit (rupees)', `<input class="input" id="stcl" name="credit_limit" type="number" min="0" step="1" inputmode="numeric" style="max-width:220px" value="${esc(s.credit_limit != null ? s.credit_limit : 3000)}">`, 'Buying on credit was removed on 2026-12-05 (shop and laundry take cash, UPI or wallet). This limit only describes older purchases still on the maintenance account.')}
       ${saveRow('Save')}</form>`;
   };
 

@@ -31,11 +31,12 @@ public class SafetyController {
     }
 
     @PostMapping("/api/emergencies")
-    @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Long> raise(@AuthenticationPrincipal User u, Body body) {
+    public org.springframework.http.ResponseEntity<Map<String, Object>> raise(@AuthenticationPrincipal User u, Body body) {
         guard.feature(u, "emergency");
         guard.permission(u, "emergency.raise");
-        return Map.of("id", emergencies.raise(u, body));
+        long id = emergencies.raise(u, body); // negative: an existing emergency from the same flat (duplicate guard)
+        if (id < 0) return org.springframework.http.ResponseEntity.ok(Map.<String, Object>of("id", -id, "duplicate", true));
+        return org.springframework.http.ResponseEntity.status(HttpStatus.CREATED).body(Map.<String, Object>of("id", id));
     }
 
     @GetMapping("/api/emergencies")

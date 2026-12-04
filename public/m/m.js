@@ -139,6 +139,15 @@
   // Sign-in/registration building blocks: icon inside the input, show/hide password toggle.
   const authField = (id, label, icon, input) => `<div class="field af"><label for="${id}">${label}</label><div class="af-wrap"><span class="af-ic">${ic(icon)}</span>${input}</div></div>`;
   const pwField = (login) => `<div class="field af"><label for="pw">Password${login ? '' : ' (8+ characters)'}</label><div class="af-wrap"><span class="af-ic">${ic('lock-key')}</span><input class="input" id="pw" name="password" type="password" required minlength="${login ? 1 : 8}" autocomplete="${login ? 'current-password' : 'new-password'}"><button type="button" class="af-eye" data-act="pwtoggle" aria-label="Show password" aria-pressed="false">${ic('eye')}</button></div></div>`;
+  // Flat on registration: owners type it; tenants and family pick a flat that already has an approved owner.
+  let regFlats = null;
+  const flatField = () => {
+    const pick = S.regType !== 'owner' && regFlats && regFlats.length;
+    return authField('f', 'Flat', 'house', pick ? `<select class="input" id="f" name="flat" required><option value="">Choose</option>${regFlats.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select>`
+      : '<input class="input" id="f" name="flat" required maxlength="20" placeholder="B-304">');
+  };
+  const syncFlat = () => { const b = $('#fbox'); if (b) b.innerHTML = flatField(); };
+  const loadRegFlats = () => { if (regFlats) return; API.auth.registerFlats().then(r => { regFlats = (r && r.flats) || []; if (S.regType !== 'owner') syncFlat(); }).catch(() => {}); };
   function authView() {
     const login = S.mode === 'login';
     const tiles = [['owner', 'key', 'Owner'], ['tenant', 'house-line', 'Tenant'], ['family', 'users', 'Family']]
@@ -148,7 +157,7 @@
       <h2>${login ? 'Welcome back' : 'Join'}</h2>
       ${login ? '' : `<div class="type-tiles" role="group" aria-label="I am a">${tiles}</div>
         ${authField('n', 'Full name', 'user', '<input class="input" id="n" name="name" required maxlength="100" autocomplete="name">')}
-        <div class="two" style="grid-template-columns:1fr 1.4fr">${authField('f', 'Flat', 'house', '<input class="input" id="f" name="flat" required maxlength="20" placeholder="B-304">')}
+        <div class="two" style="grid-template-columns:1fr 1.4fr"><div id="fbox" style="display:contents">${flatField()}</div>
         ${authField('p', 'Mobile', 'phone', '<input class="input" id="p" name="phone" maxlength="20" inputmode="tel" autocomplete="tel">')}</div>`}
       ${authField('e', 'Email', 'envelope-simple', '<input class="input" id="e" name="email" type="email" required autocomplete="username">')}
       ${pwField(login)}
@@ -157,6 +166,7 @@
       <button class="btn btn-primary btn-lg auth-go">${login ? 'Sign in' : 'Send for approval'}<span class="auth-spin" data-lottie="loader" aria-hidden="true"></span></button>
       ${login && window.HPAuth ? HPAuth.passkeyButton() : ''}
       <p class="am-switch">${login ? 'New here?' : 'Have an account?'} <button type="button" class="link-btn" data-act="mode">${login ? 'Join' : 'Sign in'}</button></p></form></div>`;
+    if (!login) loadRegFlats();
   }
 
   // ---------- resident + committee screens
@@ -241,23 +251,29 @@
       const reqs = (await API.requests.list()).sort((x, y) => isOpen(y) - isOpen(x) || y.id - x.id); // open work first
       if (S.selId) {
         const [d, ups] = await Promise.all([API.requests.get(S.selId), RAPI.requests.updates(S.selId).catch(() => [])]);
-        const vendors = isAdmin() ? await API.vendors.list() : [];
+        const [vendors, staff] = isAdmin() ? await Promise.all([API.vendors.list(), RAPI.admin.staff().catch(() => [])]) : [[], []];
+        const need = d.category === 'housekeeping' ? 'cleaning' : d.category === 'security' ? null : 'maintenance', fit = staff.filter(x => !need || (x.department || 'maintenance') === need);
         const reopen = d.can_reopen ? `<form id="mreopen" class="m-card" data-id="${d.id}"><h3>Not fixed?</h3><div class="field"><label for="mro">What is still wrong</label><textarea class="input" id="mro" name="reason" required maxlength="500"></textarea></div>
           <button class="btn btn-secondary btn-lg">${ic('arrow-counter-clockwise')}Reopen request</button></form>` : '';
         const who = d.assignee_name ? `${d.assignee_name} (society staff)` : d.vendor_name || '';
-        const jobs = ups.length || d.assignee_id ? `<div class="m-card"><h3>Job updates</h3>${updatesList(d.id, ups)}</div>` : '';
+        const jobs = ups.length || d.assignee_id ? `<details class="m-card m-fold"><summary>Job updates<span class="muted">${ups.length}</span>${ic('caret-down')}</summary>${updatesList(d.id, ups)}</details>` : ''; // folded: the status is in the tracker above
         const next = { open: [], assigned: ['in_progress', 'closed'], in_progress: ['closed'], closed: [] }[d.status];
         const rate = d.can_rate ? `<div class="col callout" style="gap:var(--space-1)"><span class="list-title" style="font-size:16px">Rate the work to close it</span><div class="row" style="justify-content:space-between;gap:0;flex-wrap:nowrap">${stars('rate')}</div></div>`
           : d.status === 'closed' && !d.rating && !isAdmin() ? '<p class="callout sm" style="margin:0">Resolved. The flat owner rates the work to close it.</p>'
           : d.rating ? `<p class="row" style="gap:6px;margin:0">${ic('star')}You rated this <strong>${d.rating} of 5</strong>. Thank you.</p>` : '';
-        const adm = isAdmin() && d.status !== 'closed' ? `<div class="m-card"><select class="input" id="vs" aria-label="Vendor">${vendorOpts(vendors, d.vendor_id)}</select><div class="two"><button class="btn btn-secondary" data-act="assign" data-id="${d.id}">Assign</button>
+        const adm = isAdmin() && d.status !== 'closed' ? `<div class="m-card"><label class="muted xs" for="vs">Service provider</label><select class="input" id="vs">${vendorOpts(vendors, d.vendor_id)}</select><label class="muted xs" for="ss">Society staff (owns the job)</label><select class="input" id="ss"><option value="">${fit.length ? 'No staff member yet' : 'No ' + esc(need || '') + ' staff yet'}</option>${fit.map(x => `<option value="${x.id}" ${d.assignee_id === x.id ? 'selected' : ''}>${esc(x.name)} · ${esc(x.open_jobs || 0)} open</option>`).join('')}</select><div class="two"><button class="btn btn-secondary" data-act="assign" data-id="${d.id}" data-v="${d.vendor_id || 0}" data-s="${d.assignee_id || 0}">Assign</button>
           ${next.map(s => `<button class="btn btn-primary" data-act="move" data-id="${d.id}" data-s="${s}">${s === 'closed' ? 'Mark resolved' : 'Start work'}</button>`).join('')}</div></div>` : '';
-        return screen(`${head('Request ' + rid(d), 'requests')}<div class="m-photo">${d.has_photo ? `<img class="photo" alt="Photo attached by resident" src="${API.requests.photoUrl(d.id)}">` : photoSlot('No photo attached', 'camera')}</div>
+        return screen(`${head('Request ' + rid(d), 'requests')}${d.has_photo ? `<div class="m-photo"><img class="photo" alt="Photo attached by resident" src="${API.requests.photoUrl(d.id)}"></div>` : ''}
           <span class="kicker">${rid(d)} · ${esc(catLabel(d.category))} · ${esc(d.flat)}</span><h3>${esc(d.title)}</h3><p class="sm" style="margin:0;white-space:pre-line">${esc(d.description)}</p>
           ${who ? `<span class="sm">Assigned to <b>${esc(who)}</b></span>` : ''}${d.est_cost != null ? `<span>${costTag(d)}</span>` : ''}
           ${stepper(d, d.history, true)}${adm}${rate}${reopen}${jobs}`);
       }
-      screen(`<h1 class="am-h1">${isAdmin() ? 'Requests' : S.me.resident_type === 'family' ? 'Flat requests' : 'My requests'}</h1>${reqs.map(reqCard).join('') || '<p class="muted">Nothing here yet.</p>'}`);
+      // Short list: open work first, a few at a time; resolved ones folded under one line.
+      const act = reqs.filter(isOpen), past = reqs.filter(r => !isOpen(r)), lim = S.reqLimit || 6;
+      const more = rows => rows.length > lim ? `<button type="button" class="m-showmore" data-act="mreqmore">Show more<span class="muted">${rows.length - lim} hidden</span></button>` : '';
+      const list = (act.length ? act.slice(0, lim).map(reqCard).join('') + more(act) : '<p class="muted">Nothing open right now.</p>')
+        + (past.length ? `<button type="button" class="m-group" data-act="mreqpast" aria-expanded="${!!S.showPast}"><span>Resolved</span><span class="muted">${past.length}</span>${ic(S.showPast ? 'caret-up' : 'caret-down')}</button>${S.showPast ? past.slice(0, lim).map(reqCard).join('') + more(past) : ''}` : '');
+      screen(`<h1 class="am-h1">${isAdmin() ? 'Requests' : S.me.resident_type === 'family' ? 'Flat requests' : 'My requests'}</h1>${reqs.length ? list : '<p class="muted">Nothing here yet.</p>'}`);
     },
 
     async raise() {
@@ -450,7 +466,7 @@
       const cards = (c && c.cards) || [], frozen = !!(c && c.frozen), conf = S.mc.confirm;
       const bal = w ? w.balance : c && c.wallet ? c.wallet.balance : null;
       const wallet = bal != null ? `<div class="hero m-hero cw-hero"><div class="soft sm" style="font-weight:600">${ic('wallet')} Wallet · Flat ${esc((w && w.flat) || S.me.flat)}</div><div class="fig cw-bal">${esc(inr(bal))}</div>
-        <div class="soft sm">Shared by your flat. Pay at the tuck shop and laundry with your card. Top up with cash or UPI at the committee office.</div></div>` : '';
+        <div class="soft sm">Shared by your flat. Deposit cash or UPI at the wallet desk; it shows here once recorded. Pay at the tuck shop and laundry with your card.</div></div>` : '';
       const fz = cards.length ? `<div class="m-card"><div class="row" style="flex-wrap:nowrap;gap:12px"><span class="am-li">${ic(frozen ? 'snowflake' : 'identification-card')}</span><span class="col grow" style="gap:0"><b>${frozen ? 'Card frozen' : 'Card active'}</b><span class="muted xs">${cards.map(x => 'Card ending ' + esc(String(x.serial || '').slice(-4))).join(', ')}</span></span><span class="tag ${frozen ? 'tag-accent-2' : 'tag-accent'}">${frozen ? 'Frozen' : 'Active'}</span></div>
         <span class="sm">${frozen ? 'Nobody can use it at the gate, the tuck shop, laundry or the parcel desk until you unfreeze it.' : 'Lost your card? Freeze it so nobody else can use it.'}</span>
         ${conf ? `<div class="callout col" style="gap:8px" role="alertdialog" aria-label="Confirm"><b class="sm">${frozen ? 'Unfreeze your card? It works everywhere again.' : 'Freeze your card? It stops working at the gate, the tuck shop, laundry and the parcel desk.'}</b><div class="two"><button class="btn btn-primary" data-act="mcyes" data-f="${frozen ? '0' : '1'}">${frozen ? 'Yes, unfreeze' : 'Yes, freeze'}</button><button class="btn btn-secondary" data-act="mcno">Cancel</button></div></div>`
@@ -610,7 +626,7 @@
         ['garage', 'Parking', adm ? 'Slots and assignments' : 'Your slots', 'parking', park && (adm || can('parking.view'))],
         ['file-text', 'Leases', adm ? 'Tenant leases' : 'Your lease', adm ? 'leases-sub' : 'lease', adm || S.me.resident_type === 'tenant'],
         ['qr-code', 'Gate pass', 'Invite a visitor', 'gatepass', !adm && gateOn]]],
-      ['Account', [['user-circle', 'Profile', 'Your details and password', 'profile', true], ['identification-card', 'My community card', adm ? 'Freeze, activity' : 'Wallet, freeze, activity', 'mycard', true], ['question', 'Help', 'How-to guides', 'help', true], ['lifebuoy', 'Report a portal problem', 'Tell IT support', 'support', true]]],
+      ['Account', [['user-circle', 'Profile', 'Your details and password', 'profile', true], ['identification-card', adm ? 'My community card' : 'My wallet and card', adm ? 'Freeze, activity' : 'Wallet balance and history, freeze', 'mycard', true], ['question', 'Help', 'How-to guides', 'help', true], ['lifebuoy', 'Report a portal problem', 'Tell IT support', 'support', true]]],
       ['Administration', [
         ['user-check', 'Approvals', 'New residents', 'approvals', adm],
         ['users-three', 'Residents', 'Search, edit, suspend', 'set-users', adm],
@@ -751,8 +767,9 @@
   const normSerial = s => { const v = String(s || '').toUpperCase().replace(/[\s:.\-]/g, ''); return /^[0-9A-F]*$/.test(v) ? v : ''; };
   const WEBNFC = !NATIVE && 'NDEFReader' in window;
   const inr = n => '₹' + (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-  const PAYS = [['cash', 'Cash'], ['upi', 'UPI'], ['wallet', 'Wallet'], ['account', 'Maintenance account']];
-  const payLabel = k => (PAYS.find(x => x[0] === k) || [k, String(k || '').toUpperCase()])[1];
+  // Credit (the maintenance account) is no longer a payment (2026-12-05); 'account' stays only as a label for older history.
+  const PAYS = [['cash', 'Cash'], ['upi', 'UPI'], ['wallet', 'Wallet']];
+  const payLabel = k => (k === 'account' ? 'Maintenance account' : (PAYS.find(x => x[0] === k) || [k, String(k || '').toUpperCase()])[1]);
   const TX_KIND = { topup: 'Top-up', shop: 'Tuck shop', laundry: 'Laundry', refund: 'Refund', adjust: 'Adjustment' };
   const TX_ICON = { topup: 'hand-coins', shop: 'shopping-bag', laundry: 't-shirt', refund: 'arrow-counter-clockwise', adjust: 'receipt' };
   const cwRow = (icon, title, sub, at, amount, signed) => `<div class="cw-row"><span class="am-li">${ic(icon)}</span><span class="col grow" style="gap:0;min-width:0"><b class="sm">${esc(title || '')}</b>${sub ? `<span class="muted xs">${esc(sub)}</span>` : ''}<span class="muted xs">${esc(stamp(at))}</span></span>${amount == null ? '' : `<b class="cw-amt ${signed ? (Number(amount) < 0 ? 'out' : 'in') : ''}">${signed ? (Number(amount) < 0 ? '−' : '+') : ''}${esc(inr(Math.abs(Number(amount))))}</b>`}</div>`;
@@ -992,14 +1009,19 @@
     leaseopen: el => { S.leaseId = Number(el.dataset.id); go('home', null, 'lease-edit'); },
     leasesback: () => go('home', null, 'leases-sub'),
     open: el => go('requests', Number(el.dataset.id)),
+    mreqmore: () => { S.reqLimit = (S.reqLimit || 6) + 6; render(); },
+    mreqpast: () => { S.showPast = !S.showPast; render(); },
     logout: async () => { await API.auth.logout(); S.me = null; S.mode = 'login'; S.tab = 'home'; S.sub = null; S.pf = null; S.sheet = null; render(); },
     mode: el => { if (el && el.getAttribute('role') === 'tab' && el.classList.contains('on')) return; S.mode = S.mode === 'login' ? 'join' : 'login'; render(); },
     pwtoggle: el => { const i = document.getElementById('pw'); if (!i) return; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.setAttribute('aria-pressed', String(show)); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); el.innerHTML = ic(show ? 'eye-slash' : 'eye'); i.focus(); },
-    regtype: el => { S.regType = el.dataset.t; document.querySelectorAll('[data-act=regtype]').forEach(b => b.classList.toggle('on', b === el)); },
+    regtype: el => { const was = S.regType; S.regType = el.dataset.t; document.querySelectorAll('[data-act=regtype]').forEach(b => b.classList.toggle('on', b === el)); if ((was === 'owner') !== (S.regType === 'owner')) syncFlat(); },
     rtype: el => { S.rtype = el.dataset.t; document.querySelectorAll('[data-act=rtype]').forEach(b => b.classList.toggle('on', b === el)); },
     cat: el => { S.cat = el.dataset.c; document.querySelectorAll('[data-act=cat]').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); },
     rate: async el => { await API.requests.rate(S.selId, Number(el.dataset.n)); toast('Thank you. Request closed.'); render(); },
-    assign: async el => { const v = $('#vs').value; if (!v) return toast('Choose a vendor', 'error'); await API.requests.assign(el.dataset.id, Number(v)); toast('Assigned'); render(); },
+    assign: async el => { const v = $('#vs').value, s = $('#ss') ? $('#ss').value : ''; if (!v && !s) return toast('Choose a service provider and a staff member', 'error');
+      if (v && Number(v) !== Number(el.dataset.v || 0)) await API.requests.assign(el.dataset.id, Number(v));
+      if (s && Number(s) !== Number(el.dataset.s || 0)) await RAPI.requests.assignStaff(el.dataset.id, Number(s));
+      toast('Assigned'); render(); },
     move: async el => { await API.requests.setStatus(el.dataset.id, el.dataset.s); toast(el.dataset.s === 'closed' ? 'Marked resolved' : 'Work started'); render(); },
     issuecard: el => { S.iss = { id: Number(el.dataset.id), name: el.dataset.name, approve: el.dataset.approve === '1', err: '' }; S.tab = 'issuecard'; render(); },
     decide: async el => { await API.admin.decide(el.dataset.id, el.dataset.d); toast(el.dataset.d === 'approve' ? 'Approved' : 'Rejected'); render(); },
@@ -1039,7 +1061,7 @@
       fd.set('category', S.cat); fd.set('title', d.title);
       fd.set('description', [d.where ? 'Where: ' + d.where : '', d.description].filter(Boolean).join('\n'));
       if (S.photo) fd.set('photo', S.photo);
-      const r = await API.requests.create(fd); S.photo = null; toast('Request ' + rid({ id: r.id }) + ' raised'); go('requests', r.id);
+      const r = await API.requests.create(fd); S.photo = null; toast(r.duplicate ? 'Already reported: ' + rid({ id: r.id }) + ' is open from your flat. No duplicate was created.' : 'Request ' + rid({ id: r.id }) + ' raised'); go('requests', r.id);
     } else if (f.id === 'cardform') {
       const i = $('#cardin'); if (i) i.value = '';
       await onCard(f.dataset.p, d.serial);
@@ -1056,7 +1078,7 @@
         S.gp.view = { ...body, ...r, status: 'active' }; S.gp.confirm = null; toast('Pass created'); render(); window.scrollTo(0, 0);
       } catch (x) { err.textContent = x.message; }
     } else if (f.id === 'emgform') {
-      const t = S.sheet; await API.emergencies.raise(t, (d.note || '').trim()); S.sheet = null; S.note = ''; toast('Alert sent to the committee'); render();
+      const t = S.sheet; const er = await API.emergencies.raise(t, (d.note || '').trim()); S.sheet = null; S.note = ''; toast(er && er.duplicate ? 'Already alerted: reported from your flat a moment ago' : 'Alert sent to the committee'); render();
     } else if (f.id === 'profform' || f.id === 'pwform') {
       const err = $('#perr'); err.textContent = '';
       try {

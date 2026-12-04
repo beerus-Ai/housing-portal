@@ -115,7 +115,7 @@ void main() {
     expect(signedRupees(-120.5), '−₹120.50');
     expect(paymentLabel('wallet'), 'Wallet');
     expect(paymentLabel('account'), 'Maintenance account');
-    expect(payments.map((p) => p.$1).toList(), ['cash', 'upi', 'wallet', 'account']);
+    expect(payments.map((p) => p.$1).toList(), ['cash', 'upi', 'wallet'], reason: 'credit is no longer a payment');
   });
 
   testWidgets('shop counter: tap card, see the wallet, sell two items, pay by wallet', (tester) async {

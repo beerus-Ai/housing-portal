@@ -18,6 +18,7 @@ const TYPES = {
     columns: ['name', 'email', 'flat', 'resident_type', 'phone', 'password'],
     required: ['name', 'email', 'flat', 'resident_type'],
     example: ['Asha Kulkarni', 'asha@example.com', 'B-304', 'tenant', '9800000000', ''],
+    examples: [['Vikram Rao', 'vikram@example.com', 'B-304', 'owner', '9800000001', ''], ['Asha Kulkarni', 'asha@example.com', 'B-304', 'tenant', '9800000000', ''], ['Meera Rao', 'meera@example.com', 'B-304', 'family', '', '']],
     help: { resident_type: 'owner, tenant or family', password: 'optional: leave empty and a temporary password is made for the sign-in sheet', phone: 'optional' },
     path: () => '/api/admin/residents',
     body: r => ({ name: r.name, email: r.email, flat: r.flat, resident_type: (r.resident_type || '').toLowerCase(), phone: r.phone || undefined, password: r.password || undefined }),
@@ -27,6 +28,7 @@ const TYPES = {
     columns: ['name', 'email', 'kind', 'password'],
     required: ['name', 'email', 'kind'],
     example: ['Ravi Shinde', 'ravi@example.com', 'guard', ''],
+    examples: [['Ravi Shinde', 'ravi@example.com', 'guard', ''], ['Sunita Pawar', 'sunita@example.com', 'cleaner', '']],
     help: { kind: ACCOUNT_KINDS.join(', '), password: 'optional: leave empty and a temporary password is made' },
     gov: true, // creating accounts needs the head of committee or the admin (same rule as Accounts)
     path: () => '/api/admin/accounts',
@@ -85,7 +87,7 @@ module.exports = function mountBulk(app, c) {
   });
 
   app.get('/api/admin/bulk/templates', auth, admin, (req, res) => {
-    res.json(Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, { label: t.label, columns: t.columns, required: t.required, example: t.example, help: t.help, needs_head: !!t.gov }])));
+    res.json(Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, { label: t.label, columns: t.columns, required: t.required, example: t.example, examples: t.examples || [t.example], help: t.help, needs_head: !!t.gov }])));
   });
 
   // Checks one row without writing anything. Returns an error string, or '' when the row looks importable.
