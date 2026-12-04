@@ -37,6 +37,7 @@ module.exports = function mountVerify(app, c) {
     const u = one('SELECT id, name, email, email_verified_at FROM users WHERE id=?', userId);
     if (!u) return 'unavailable';
     if (u.email_verified_at) return 'verified';
+    if (c.quiet && c.quiet()) return 'unavailable'; // demo seeding (demo.js): never email synthetic addresses
     const token = crypto.randomBytes(32).toString('base64url');
     run("UPDATE email_verifications SET used_at=datetime('now') WHERE user_id=? AND used_at IS NULL", u.id);
     run(`INSERT INTO email_verifications(user_id, token_hash, expires_at) VALUES(?,?,datetime('now','+${HOURS} hours'))`, u.id, sha(token));

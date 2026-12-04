@@ -86,6 +86,7 @@ function createApp(opts = {}) {
   const notify = (uid, msg) => run('INSERT INTO notifications(user_id,message) VALUES(?,?)', uid, msg);
   // Email desk: emails the committee new items (with action buttons) when nobody has the dashboard open. See email-desk.js.
   const desk = emailDesk({ q, one, run, log });
+  app.use(desk.quietMiddleware); // demo.js seeding: no outbound email, Telegram or WhatsApp (see email-desk.js)
 
   // ---- WhatsApp and AI workflows (see ai.js). Everything works with no keys: messages are logged and rules answer.
   const SLA_HOURS = Number(process.env.SLA_HOURS) || 48;
@@ -95,7 +96,7 @@ function createApp(opts = {}) {
     const r = run('INSERT INTO whatsapp_messages(direction,phone,body,user_id,request_id,status) VALUES(?,?,?,?,?,?)', 'out', digits(phone), String(body).slice(0, 1000), userId || null, requestId || null, 'logged');
     const id = Number(r.lastInsertRowid);
     const tok = process.env.WHATSAPP_TOKEN, pid = process.env.WHATSAPP_PHONE_ID;
-    if (tok && pid && digits(phone)) {
+    if (tok && pid && digits(phone) && !desk.quiet()) {
       fetch('https://graph.facebook.com/v20.0/' + pid + '/messages', {
         method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' },
         body: JSON.stringify({ messaging_product: 'whatsapp', to: digits(phone), type: 'text', text: { body: String(body).slice(0, 1000) } }),
@@ -115,7 +116,7 @@ function createApp(opts = {}) {
     const vendors = q('SELECT id,trade FROM vendors');
     const t = AI.triageRules(text, vendors);
     run('UPDATE requests SET ai_category=?, ai_priority=?, ai_summary=?, ai_vendor_id=?, ai_source=?, ai_confidence=?, ai_action=? WHERE id=?', t.category, t.priority, t.summary, t.vendor_id, t.source, t.confidence, t.action, id);
-    if (AI.aiMode() === 'llm') {
+    if (AI.aiMode() === 'llm' && !desk.quiet()) {
       AI.triageLlm(text, vendors, t).then(b => {
         if (b) run('UPDATE requests SET ai_category=?, ai_priority=?, ai_summary=?, ai_vendor_id=?, ai_source=?, ai_confidence=? WHERE id=?', b.category, b.priority, b.summary, b.vendor_id, b.source, b.confidence, id);
       }).catch(() => {});
@@ -144,8 +145,9 @@ function createApp(opts = {}) {
   const auth = (req, res, next) => {
     const du = desk.replayUser(req);
     if (du) { req.user = du; return next(); }
-    const u = req.session.uid && one('SELECT * FROM users WHERE id=?', req.session.uid);
-    if (!u || u.status !== 'approved' || req.session.pf !== pwFp(u)) return res.status(401).json({ error: 'Not signed in' });
+    const as = desk.replayAs(req); // demo.js over loopback: that account, with its normal allow-list below
+    const u = as || (req.session.uid && one('SELECT * FROM users WHERE id=?', req.session.uid));
+    if (!u || u.status !== 'approved' || (!as && req.session.pf !== pwFp(u))) return res.status(401).json({ error: 'Not signed in' });
     // Wallet desk duty (wallet.js, docs/card-wallet-api.md): a flagged non-resident account may use /api/wallet-desk/*
     // on top of its own allow-list below. The routes check the flag again; an unflagged guard or staff still gets 403.
     if (u.wallet_desk && u.role !== 'resident' && req.path.startsWith('/api/wallet-desk/')) { req.user = u; return next(); }
@@ -1196,7 +1198,7 @@ function createApp(opts = {}) {
     const r = run("INSERT INTO whatsapp_messages(direction,channel,phone,body,user_id,request_id,status) VALUES('out','telegram',?,?,?,?,?)", String(chatId), String(body).slice(0, 1000), userId || null, requestId || null, 'logged');
     const id = Number(r.lastInsertRowid);
     const tok = process.env.TELEGRAM_BOT_TOKEN;
-    if (tok && chatId) {
+    if (tok && chatId && !desk.quiet()) {
       fetch('https://api.telegram.org/bot' + tok + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ chat_id: chatId, text: String(body).slice(0, 4000) }, extra || {})) })
         .then(x => run('UPDATE whatsapp_messages SET status=? WHERE id=?', x.ok ? 'sent' : 'failed', id)).catch(() => run('UPDATE whatsapp_messages SET status=? WHERE id=?', 'failed', id));
     }
@@ -1547,7 +1549,7 @@ function createApp(opts = {}) {
   require('./modules')(app, { q, one, run, log, notify, auth, admin, str, committeeIds, applyTriage, desk, can, clock: opts.clock });
   require('./nfc')(app, { q, one, run, log, notify, auth, str, creditLimit });
   require('./services')(app, { q, one, run, log, notify, auth, str, committeeIds, creditLimit, istNow: require('./modules').istNow, clock: opts.clock });
-  require('./verify')(app, { db, q, one, run, log, auth, admin, governance, getSetting, mailer: opts.mailer });
+  require('./verify')(app, { db, q, one, run, log, auth, admin, governance, getSetting, mailer: opts.mailer, quiet: desk.quiet });
   require('./charts')(app, { q, auth, admin, slaHours: SLA_HOURS, clock: opts.clock });
   require('./bulk')(app, { q, one, run, log, notify, auth, admin, str, bcrypt, isGov, desk });
   require('./carpool')(app, { q, one, run, log, notify, auth, str, istNow: require('./modules').istNow, clock: opts.clock });
@@ -1567,6 +1569,8 @@ function createApp(opts = {}) {
     res.status(500).json({ error: 'Something went wrong' });
   });
   app.locals.db = db;
+  app.locals.desk = desk;
+  app.locals.demo = !!opts.demo; // server.js runs demo.js after listen when this is set (tests opt in the same way)
   return app;
 }
 module.exports = { createApp };

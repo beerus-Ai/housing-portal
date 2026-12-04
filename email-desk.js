@@ -6,6 +6,7 @@
 // Env: ADMIN_EMAIL_WEBHOOK_URL (n8n webhook that sends the email; unset = feature off),
 //      PUBLIC_URL (links; falls back to Render's RENDER_EXTERNAL_URL), EMAIL_ACTION_SECRET (link signing key).
 const crypto = require('crypto');
+const { AsyncLocalStorage, AsyncResource } = require('async_hooks');
 
 const PRESENCE_MS = 30e3;            // dashboard counts as "open" if an admin polled /api/pulse in the last 30 s
 const TOKEN_DAYS = 7;                // action links expire after a week
@@ -17,6 +18,10 @@ module.exports = function emailDesk({ q, one, run, log }) {
   const key = seed ? crypto.createHash('sha256').update('email-desk:' + seed).digest() : crypto.randomBytes(32);
   const loopKey = crypto.randomBytes(24).toString('hex'); // proves an internal replay came from this process
   let adminSeen = 0;
+  // Quiet mode (demo.js): a loopback call marked x-desk-quiet runs in this context, and every outbound channel
+  // (committee email, Telegram, WhatsApp, verification email, LLM triage) checks quiet() and stays silent.
+  const quietStore = new AsyncLocalStorage();
+  const quiet = () => !!quietStore.getStore();
 
   const b64 = s => Buffer.from(s).toString('base64url');
   const sign = s => crypto.createHmac('sha256', key).update(s).digest('base64url');
@@ -131,7 +136,7 @@ ${other.length ? `<div style="font-size:13px;color:#5d5a59;margin:8px 0">${main.
   // opts.done: the stage change that triggered this follow-up email (shown at the top and in the subject).
   const alert = (kind, id, opts = {}) => {
     const url = process.env.ADMIN_EMAIL_WEBHOOK_URL;
-    if (!url) return false;
+    if (!url || quiet()) return false;
     // Emergencies always go out; everything else only when no committee member has the dashboard open.
     if (kind !== 'emergency' && !opts.force && Date.now() - adminSeen < PRESENCE_MS) return false;
     const it = items[kind] && items[kind](id);
@@ -219,5 +224,29 @@ button.primary{background:#0088b0;color:#fff}textarea{width:100%;box-sizing:bord
     } catch (e) { return { status: 502, body: { error: 'Could not run the import: ' + (e.message || e) } }; }
   };
 
-  return { alert, mount, replayUser, replay, seen: () => { adminSeen = Date.now(); }, token, readToken };
+  const loopOk = (req, h) => {
+    const k = req.get(h);
+    return !!k && k.length === loopKey.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(loopKey)) &&
+      ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  };
+  // demo.js acts as any approved account (resident, guard, shop...) over loopback. Unlike replayUser this does not skip
+  // the role allow-lists in auth(): the caller is treated exactly like that account signed in.
+  const replayAs = req => {
+    if (!req.get('x-desk-as') || !loopOk(req, 'x-desk-key')) return null;
+    return one("SELECT * FROM users WHERE id=? AND status='approved'", Number(req.get('x-desk-as'))) || null;
+  };
+  // Middleware: a loopback call with x-desk-quiet runs quietly. The request's own events (body, multipart upload) are
+  // bound to the quiet context too, so routes that parse the body after this point stay quiet.
+  const quietMiddleware = (req, res, next) => {
+    if (!req.get('x-desk-quiet') || !loopOk(req, 'x-desk-quiet')) return next();
+    quietStore.run(true, () => {
+      const scope = new AsyncResource('desk-quiet'), emit = req.emit;
+      req.emit = function (...a) { return scope.runInAsyncScope(emit, this, ...a); };
+      next();
+    });
+  };
+  // Headers for an internal call as user `id` (demo.js): { as } acts as any approved account, { quiet } silences channels.
+  const loopHeaders = (id, o = {}) => ({ 'x-desk-key': loopKey, 'x-desk-as': String(id), ...(o.quiet ? { 'x-desk-quiet': loopKey } : {}) });
+
+  return { alert, mount, replayUser, replay, replayAs, quiet, quietMiddleware, loopHeaders, seen: () => { adminSeen = Date.now(); }, token, readToken };
 };
