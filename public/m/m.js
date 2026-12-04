@@ -6,7 +6,7 @@
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/m/sw.js').catch(() => {});
   const app = $('#app');
-  const S = { me: null, leaseId: null, tab: 'home', sub: null, selId: null, cat: 'plumbing', photo: null, rtype: 'family', regType: 'owner', mode: 'login', sheet: null, note: '', pf: null, emgActive: 0, idx: { reqs: [], notices: [] } };
+  const S = { me: null, leaseId: null, tab: 'home', sub: null, selId: null, cat: 'plumbing', rtype: 'family', regType: 'owner', mode: 'login', sheet: null, note: '', pf: null, emgActive: 0, idx: { reqs: [], notices: [] } };
   const isAdmin = () => S.me.role === 'admin';
   const isGuard = () => S.me.role === 'guard';
   const isStaff = () => S.me.role === 'staff';
@@ -46,7 +46,7 @@
   const back = (label, to) => `<button class="back" data-act="tab" data-tab="${to}">${ic('caret-left')}${esc(label)}</button>`;
   const vendorOpts = (vs, cur) => `<option value="">Assign a vendor…</option>${vs.map(v => `<option value="${v.id}" ${cur === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}`;
   const noticeCard = n => `<div class="member" style="grid-template-columns:48px minmax(0,1fr);border-radius:20px"><span class="tile lg" style="width:48px;height:48px;border-radius:16px;font-size:26px">${ic(noticeIcon(n))}</span>
-    <span class="col" style="gap:2px"><span class="muted xs">${esc(day(n.created_at))} · ${esc(n.author)}</span><span class="list-title" style="font-size:16px">${esc(n.title)}</span><span class="sm">${esc(n.body)}</span></span></div>`;
+    <span class="col" style="gap:2px;min-width:0"><span class="muted xs">${esc(day(n.created_at))} · ${esc(n.author)}</span><span class="list-title" style="font-size:16px">${esc(n.title)}</span><span class="sm" style="white-space:pre-line">${esc(n.body)}</span>${HP.carousel(HP.photoList(n), { label: 'Photos for the notice ' + n.title, alt: n.title, cls: 'cz-notice' })}</span></div>`;
   const reqCard = r => `<button class="list-row m-card" style="grid-template-columns:40px minmax(0,1fr) auto;align-items:center" data-act="open" data-id="${r.id}"><span class="tile">${ic(catIcon(r.category))}</span>
     <span class="col" style="gap:2px"><span class="list-title" style="font-size:15px">${esc(r.title)}</span><span class="muted xs">${rid(r)} · ${esc(r.flat)} · ${esc(day(r.created_at))}</span><span style="align-self:flex-start">${statusTag(r)}</span></span>
     ${isAdmin() && isOpen(r) ? `<span class="${overdue(r) ? 'late' : ''} sm">${ageLabel(r.created_at)}</span>` : ''}</button>`;
@@ -89,7 +89,7 @@
   // photo card: /img/categories/<key>.svg (or the request's own photo) with a dark label bar; solid dark-teal + icon when the image fails
   const catPhoto = () => ''; // category cards are icon cards now (no images)
   const photoCard = (src, icon, title, sub, attrs, extra) => `<button class="am-card am-photo" ${attrs}>${src ? `<img class="am-pimg" data-fb="1" src="${esc(src)}" alt="" loading="lazy">` : ''}<span class="am-pic">${ic(icon)}</span><span class="am-over"><span class="am-t">${esc(title)}</span><span class="am-s">${esc(sub)}</span>${extra || ''}</span></button>`;
-  const amReq = r => photoCard(r.has_photo ? API.requests.photoUrl(r.id) : catPhoto(r.category), catIcon(r.category), r.title, `${rid(r)} · ${day(r.created_at)}`, `data-act="open" data-id="${r.id}"`, `<span class="am-tag">${statusTag(r)}</span>`);
+  const amReq = r => photoCard(HP.photoList(r, API.requests.photoUrl(r.id))[0] || catPhoto(r.category), catIcon(r.category), r.title, `${rid(r)} · ${day(r.created_at)}`, `data-act="open" data-id="${r.id}"`, `<span class="am-tag">${statusTag(r)}</span>`);
   const catCard = (k, l, i) => `<button class="am-card am-cat wh" data-act="catgo" data-c="${esc(k)}"><span class="am-art">${ic(i)}</span><span class="am-t">${esc(l)}</span><span class="am-s">See requests</span></button>`;
   const catSection = () => amSection('By category', CATS.map(([k, l, i]) => catCard(k, l, i)).join(''));
   function wirePhotos() {
@@ -187,7 +187,7 @@
         amSection('At a glance', glance),
         amSection('Your requests', sorted.map(amReq).join('') + (can('request.create') ? amCard('plus-circle', 'Raise a request', 'Takes a minute', 'quick', 'raise', 'dk') : '')),
         can('request.create') ? catSection() : '',
-        noteOn && notices.length ? amSection('Notices', notices.slice(0, 6).map(n => amCard(noticeIcon(n), n.title, day(n.created_at), 'quick', 'notices-sub', 'sf')).join('')) : '',
+        noteOn && notices.length ? amSection('Notices', notices.slice(0, 6).map(n => (n.photos || []).length ? photoCard(n.photos[0], noticeIcon(n), n.title, `${day(n.created_at)} · ${n.photos.length} photo${n.photos.length > 1 ? 's' : ''}`, 'data-act="quick" data-k="notices-sub"') : amCard(noticeIcon(n), n.title, day(n.created_at), 'quick', 'notices-sub', 'sf')).join('')) : '',
         gateOn ? amSection('Visitors and passes', passes.slice(0, 6).map(p => amCard('qr-code', p.visitor_name, stamp(p.valid_until), 'quick', 'gatepass', 'wh')).join('') + amCard('user-plus', 'Invite a visitor', 'New gate pass', 'quick', 'gatepass', 'dk')) : '',
         hhOn ? amSection('Household', hh.slice(0, 6).map(m => amCard('user-circle', m.name, TYPE[m.resident_type] || '', 'quick', 'household', 'wh')).join('') + amCard('user-plus', 'Add someone', 'Family or tenant', 'quick', 'household', 'sf')) : ''].join('');
       screen(`${amHead(`${greet()}, ${firstName(S.me.name)}`, `${dateShort()} · ${S.me.flat}`, false)}${searchBox()}${amChips(chips)}
@@ -263,7 +263,7 @@
           : d.rating ? `<p class="row" style="gap:6px;margin:0">${ic('star')}You rated this <strong>${d.rating} of 5</strong>. Thank you.</p>` : '';
         const adm = isAdmin() && d.status !== 'closed' ? `<div class="m-card"><label class="muted xs" for="vs">Service provider</label><select class="input" id="vs">${vendorOpts(vendors, d.vendor_id)}</select><label class="muted xs" for="ss">Society staff (owns the job)</label><select class="input" id="ss"><option value="">${fit.length ? 'No staff member yet' : 'No ' + esc(need || '') + ' staff yet'}</option>${fit.map(x => `<option value="${x.id}" ${d.assignee_id === x.id ? 'selected' : ''}>${esc(x.name)} · ${esc(x.open_jobs || 0)} open</option>`).join('')}</select><div class="two"><button class="btn btn-secondary" data-act="assign" data-id="${d.id}" data-v="${d.vendor_id || 0}" data-s="${d.assignee_id || 0}">Assign</button>
           ${next.map(s => `<button class="btn btn-primary" data-act="move" data-id="${d.id}" data-s="${s}">${s === 'closed' ? 'Mark resolved' : 'Start work'}</button>`).join('')}</div></div>` : '';
-        return screen(`${head('Request ' + rid(d), 'requests')}${d.has_photo ? `<div class="m-photo"><img class="photo" alt="Photo attached by resident" src="${API.requests.photoUrl(d.id)}"></div>` : ''}
+        return screen(`${head('Request ' + rid(d), 'requests')}${HP.carousel(HP.photoList(d, API.requests.photoUrl(d.id)), { label: 'Photos for ' + rid(d), alt: 'Photo for ' + d.title, cls: 'cz-m' })}
           <span class="kicker">${rid(d)} · ${esc(catLabel(d.category))} · ${esc(d.flat)}</span><h3>${esc(d.title)}</h3><p class="sm" style="margin:0;white-space:pre-line">${esc(d.description)}</p>
           ${who ? `<span class="sm">Assigned to <b>${esc(who)}</b></span>` : ''}${d.est_cost != null ? `<span>${costTag(d)}</span>` : ''}
           ${stepper(d, d.history, true)}${adm}${rate}${reopen}${jobs}`);
@@ -279,7 +279,7 @@
     async raise() {
       const tiles = CATS.map(([k, l, i]) => `<button type="button" class="cat ${S.cat === k ? 'on' : ''}" style="font-size:11px;padding:8px 0" data-act="cat" data-c="${k}" aria-pressed="${S.cat === k}">${ic(i)}${l}</button>`).join('');
       screen(`${head('New request', 'home')}<form id="raiseform" class="col" style="gap:var(--space-3);flex:1"><div class="cat-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:6px" role="group" aria-label="Category">${tiles}</div>
-        <label class="drop" id="drop" style="height:200px">${ic('camera')}<span class="list-title" style="font-size:16px">Take or add a photo</span><span class="xs" id="pn">JPG, PNG or WebP, up to 5 MB</span><input type="file" id="photo" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+        ${HP.photoPicker('raise', { label: 'Take or add photos', cls: 'pp-m' })}
         <div class="field"><label for="t">Short title</label><input class="input" id="t" name="title" required maxlength="120" placeholder="e.g. Bathroom tap dripping"></div>
         <div class="field"><label for="w">Where</label><input class="input" id="w" name="where" value="Flat ${esc(S.me.flat)}" maxlength="100"></div>
         <div class="field"><label for="d">Details (optional)</label><textarea class="input" id="d" name="description" maxlength="1800"></textarea></div>
@@ -309,7 +309,7 @@
     async notices() {
       const ns = await API.notices.list();
       const form = isAdmin() ? `<form id="nform" class="m-card"><h3>Post a notice</h3><div class="field"><label for="nt">Headline</label><input class="input" id="nt" name="title" required maxlength="150"></div>
-        <div class="field"><label for="nb">Details</label><textarea class="input" id="nb" name="body" required maxlength="3000"></textarea></div><button class="btn btn-primary btn-lg">${ic('megaphone')}Post and notify</button></form>` : '';
+        <div class="field"><label for="nb">Details</label><textarea class="input" id="nb" name="body" required maxlength="3000"></textarea></div>${HP.photoPicker('notice', { label: 'Add photos (optional)', cls: 'pp-m' })}<button class="btn btn-primary btn-lg">${ic('megaphone')}Post and notify</button></form>` : '';
       screen(`${head('Notices', 'menu')}${form}${ns.map(noticeCard).join('') || '<p class="muted">No notices.</p>'}`);
     },
 
@@ -1040,12 +1040,7 @@
     else if (e.target.id === 'vq') { S.veh.q = e.target.value; drawVehicles(); }
     else if (e.target.id === 'pkflat') { const sel = $('#pkveh'); if (sel) sel.innerHTML = vehOpts(e.target.value); }
   });
-  document.addEventListener('change', guard(async e => {
-    if (e.target.id !== 'photo') return;
-    S.photo = e.target.files[0] || null; $('#pn').textContent = S.photo ? S.photo.name : 'JPG, PNG or WebP, up to 5 MB';
-    const old = $('#drop img'); if (old) old.remove();
-    if (S.photo) { const img = document.createElement('img'); img.alt = 'Selected photo'; img.src = URL.createObjectURL(S.photo); $('#drop').prepend(img); }
-  }));
+  // Photos for a new request or notice are picked with HP.photoPicker (common.js), which handles its own input events.
   document.addEventListener('submit', guard(async e => {
     const f = e.target; e.preventDefault();
     const d = Object.fromEntries(new FormData(f));
@@ -1060,8 +1055,8 @@
       const fd = new FormData();
       fd.set('category', S.cat); fd.set('title', d.title);
       fd.set('description', [d.where ? 'Where: ' + d.where : '', d.description].filter(Boolean).join('\n'));
-      if (S.photo) fd.set('photo', S.photo);
-      const r = await API.requests.create(fd); S.photo = null; toast(r.duplicate ? 'Already reported: ' + rid({ id: r.id }) + ' is open from your flat. No duplicate was created.' : 'Request ' + rid({ id: r.id }) + ' raised'); go('requests', r.id);
+      for (const ph of HP.photoPicks('raise')) fd.append('photos', ph, ph.name || 'photo'); // up to 6 (docs/attachments-api.md)
+      const r = await API.requests.create(fd); HP.clearPhotos('raise'); toast(r.duplicate ? 'Already reported: ' + rid({ id: r.id }) + ' is open from your flat. No duplicate was created.' : 'Request ' + rid({ id: r.id }) + ' raised'); go('requests', r.id);
     } else if (f.id === 'cardform') {
       const i = $('#cardin'); if (i) i.value = '';
       await onCard(f.dataset.p, d.serial);
@@ -1110,7 +1105,7 @@
         else { const w = S.wk.list.find(x => x.id === S.wk.edit) || {}; await API.admin.updateWorker(S.wk.edit, { ...body, status: w.status || 'active' }); }
         S.wk.edit = null; toast('Worker saved'); await wkReload();
       } catch (x) { err.textContent = x.message; }
-    } else if (f.id === 'nform') { await API.notices.create(d); toast('Posted. Residents notified.'); render();
+    } else if (f.id === 'nform') { const ph = HP.photoPicks('notice'); await (ph.length ? API.notices.createWithPhotos(d, ph) : API.notices.create(d)); HP.clearPhotos('notice'); toast('Posted. Residents notified.'); render();
     } else if (f.id === 'mjupd') {
       await RAPI.staff.update(f.dataset.id, await HP.fileToUpload(f)); S.mj.form = null; toast(d.progress === 'done' ? 'Marked done. The committee will close it.' : 'Update sent'); render();
     } else if (f.id === 'mjest') {

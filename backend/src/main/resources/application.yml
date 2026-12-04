@@ -28,7 +28,7 @@ spring:
     multipart:
       resolve-lazily: true      # parse only after the permission check (see RequestController)
       max-file-size: 5MB
-      max-request-size: 6MB
+      max-request-size: 32MB    # up to 6 photos of 5 MB plus the text fields
   main:
     banner-mode: "off"
 

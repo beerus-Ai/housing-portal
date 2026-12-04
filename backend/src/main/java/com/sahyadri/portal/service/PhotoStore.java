@@ -59,6 +59,37 @@ public class PhotoStore {
         }
     }
 
+    /** Validates and stores every photo in order; if any is refused, the ones already stored are deleted (400). */
+    public java.util.List<String> saveAll(java.util.List<MultipartFile> files) {
+        java.util.List<String> stored = new java.util.ArrayList<>();
+        try {
+            for (MultipartFile f : files) stored.add(save(f));
+            return stored;
+        } catch (RuntimeException e) {
+            deleteAll(stored);
+            throw e;
+        }
+    }
+
+    public void deleteAll(java.util.List<String> names) {
+        if (names != null) for (String n : names) delete(n);
+    }
+
+    /** Streams a stored photo (private cache, like app.js sendFile), or 404 when it is missing. */
+    public void send(String name, jakarta.servlet.http.HttpServletResponse res) throws IOException {
+        Path file = name == null ? null : file(name);
+        if (file == null) {
+            res.reset();
+            res.setStatus(404);
+            return;
+        }
+        res.setStatus(200);
+        res.setHeader("Cache-Control", "private, max-age=3600");
+        res.setContentType(mimeOf(file.getFileName().toString()));
+        res.setContentLengthLong(Files.size(file));
+        Files.copy(file, res.getOutputStream());
+    }
+
     public void delete(String name) {
         if (name == null) return;
         try {

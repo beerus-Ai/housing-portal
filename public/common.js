@@ -196,7 +196,7 @@ window.HP = (() => {
     const mark = (cls) => document.querySelectorAll('.live').forEach(el => { el.classList.toggle('stale', cls === 'stale'); const msg = cls === 'stale' ? 'Offline: updates paused' : 'Live · updated ' + stamp(); el.title = msg; el.setAttribute('aria-label', msg); });
     // Never redraw under the user: a focused field, or any form with unsaved typing or a chosen photo, blocks the refresh.
     const dirty = () => [...document.querySelectorAll('form input:not([type=checkbox]):not([type=file]), form textarea')].some(e => e.value !== e.defaultValue)
-      || [...document.querySelectorAll('input[type=file]')].some(e => e.files && e.files.length);
+      || [...document.querySelectorAll('input[type=file]')].some(e => e.files && e.files.length) || pickedAny(); // photos chosen in a photo picker
     const editing = () => { const a = document.activeElement; return (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'file' && a.closest('form, td, .field, .m-card')) || dirty(); };
     async function tick() {
       if (busy || document.hidden) return; busy = true;
@@ -368,10 +368,213 @@ window.HP = (() => {
   // items: { icon, text, sub, page, sel?, tone: 'urgent' | 'warn' | '' , cta }
   const notifier = (items, empty = "You're all caught up.") => `<section class="ntf" aria-label="For you"><h2>For you</h2>${items.length
     ? `<div class="ntf-list">${items.map((n, i) => `<button type="button" class="ntf-row ${n.tone || ''}" style="--i:${i}" data-act="${n.act || 'nav'}" data-page="${n.page}" ${n.sel ? `data-id="${n.sel}" data-sel="${n.sel}"` : ''}>
-        <span class="ntf-ic">${ic(n.icon)}${n.tone === 'urgent' ? '<i class="ntf-pulse" aria-hidden="true"></i>' : ''}</span><span class="ntf-txt"><b>${esc(n.text)}</b>${n.sub ? `<span>${esc(n.sub)}</span>` : ''}</span><span class="ntf-go">${esc(n.cta || 'Open')}${ic('caret-right')}</span></button>`).join('')}</div>`
+        ${n.thumb ? `<span class="ntf-ic ntf-ph"><img src="${esc(n.thumb)}" alt="" loading="lazy"></span>` : `<span class="ntf-ic">${ic(n.icon)}${n.tone === 'urgent' ? '<i class="ntf-pulse" aria-hidden="true"></i>' : ''}</span>`}<span class="ntf-txt"><b>${esc(n.text)}</b>${n.sub ? `<span>${esc(n.sub)}</span>` : ''}</span><span class="ntf-go">${esc(n.cta || 'Open')}${ic('caret-right')}</span></button>`).join('')}</div>`
     : `<div class="ntf-empty"><span class="ntf-anim" data-lottie="check" data-loop="false"></span><b>${esc(empty)}</b><span class="muted">New things will appear here.</span></div>`}</section>`;
 
-  return { sound, soundBtn, $, esc, ic, toast, api, guard, CATS, catLabel, catIcon, TYPE, dt, day, stamp, hoursOld, ageLabel, isOpen, overdue, todayLabel, initials, firstName, greeting, hero, heroStrip, notifier, kebab, cardPanel,
+  // ---------- photos (docs/attachments-api.md): picker for uploads, carousel, full-screen zoom viewer. No libraries and no
+  // inline handlers (CSP): everything below is wired by document listeners keyed on data-pp* / data-cz* attributes, so
+  // it works in both apps without touching their ACT tables.
+  const MAX_PHOTOS = 6, MAX_PHOTO_BYTES = 5 * 1024 * 1024, PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+  // Photo URLs of a request or notice: the API's photos list, or the single legacy photo URL when only has_photo is known.
+  const photoList = (r, legacyUrl) => (r && Array.isArray(r.photos) ? r.photos : r && r.has_photo && legacyUrl ? [legacyUrl] : []);
+
+  // Picker: chosen files live here (not in the file input), so a redraw keeps them and several picks add up.
+  const picks = {}; // key -> [{ file, url }]  url = data: preview (the CSP allows data: images, not blob:)
+  const pickThumbs = key => { const list = picks[key] || [];
+    return list.map((p, i) => `<span class="pp-thumb">${p.url ? `<img src="${esc(p.url)}" alt="Selected photo ${i + 1} of ${list.length}">` : `<span class="pp-wait">${ic('image')}</span>`}
+      <button type="button" class="pp-rm" data-pp-rm="${esc(key)}" data-i="${i}" aria-label="Remove photo ${i + 1}">${ic('x')}</button></span>`).join(''); };
+  const pickCount = key => { const n = (picks[key] || []).length; return n ? `${n} of ${MAX_PHOTOS} photos added` : `Up to ${MAX_PHOTOS} · JPG, PNG or WebP · 5 MB each`; };
+  // opts: { label, cls }. The file input has no name, so FormData(form) never picks it up; read HP.photoPicks(key).
+  const photoPicker = (key, opts = {}) => `<div class="pp ${esc(opts.cls || '')}" data-pp="${esc(key)}">
+    <label class="pp-add">${ic('camera')}<span class="pp-txt"><b>${esc(opts.label || 'Add photos')}</b><span class="sm muted" data-pp-count="${esc(key)}">${esc(pickCount(key))}</span></span>
+      <input type="file" class="pp-input" data-pp-input="${esc(key)}" accept="${PHOTO_TYPES.join(',')}" multiple aria-label="${esc(opts.label || 'Add photos')}"></label>
+    <div class="pp-thumbs" data-pp-thumbs="${esc(key)}">${pickThumbs(key)}</div></div>`;
+  const redrawPicks = key => {
+    document.querySelectorAll('[data-pp-thumbs]').forEach(el => { if (el.dataset.ppThumbs === key) el.innerHTML = pickThumbs(key); });
+    document.querySelectorAll('[data-pp-count]').forEach(el => { if (el.dataset.ppCount === key) el.textContent = pickCount(key); });
+  };
+  const photoPicks = key => (picks[key] || []).map(p => p.file);
+  const clearPhotos = key => { delete picks[key]; redrawPicks(key); };
+  function addPicks(key, files) {
+    const list = picks[key] = picks[key] || [];
+    const errs = [];
+    for (const f of files) {
+      if (list.length >= MAX_PHOTOS) { errs.push(`Up to ${MAX_PHOTOS} photos`); break; }
+      if (!PHOTO_TYPES.includes(f.type)) { errs.push(`${f.name}: only JPG, PNG or WebP`); continue; }
+      if (f.size > MAX_PHOTO_BYTES) { errs.push(`${f.name}: larger than 5 MB`); continue; }
+      const p = { file: f, url: '' }; list.push(p);
+      const rd = new FileReader();
+      rd.onload = () => { p.url = String(rd.result || ''); if ((picks[key] || []).includes(p)) redrawPicks(key); };
+      rd.readAsDataURL(f);
+    }
+    redrawPicks(key);
+    if (errs.length) toast(errs.join('. '), 'error');
+  }
+  document.addEventListener('change', e => {
+    const inp = e.target.closest && e.target.closest('[data-pp-input]'); if (!inp) return;
+    addPicks(inp.dataset.ppInput, [...(inp.files || [])]);
+    inp.value = ''; // the files are held in picks; an empty input lets the same photo be chosen again after removing it
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-pp-rm]'); if (!b) return;
+    e.preventDefault();
+    const key = b.dataset.ppRm, list = picks[key] || [];
+    list.splice(Number(b.dataset.i), 1); redrawPicks(key);
+    const next = document.querySelector(`[data-pp-rm="${CSS.escape(key)}"]`) || document.querySelector(`[data-pp-input="${CSS.escape(key)}"]`); if (next) next.focus();
+  });
+  const pickedAny = () => [...document.querySelectorAll('[data-pp]')].some(el => (picks[el.dataset.pp] || []).length);
+
+  // Carousel: native horizontal scroll with snap (swipe works by itself), prev/next, dots, arrow keys, lazy images.
+  // opts: { label: 'Photos of the request', alt: 'what the photos show', cls }
+  const carousel = (urls, opts = {}) => {
+    if (!urls || !urls.length) return '';
+    const n = urls.length, label = opts.label || 'Photos', alt = opts.alt || label;
+    return `<div class="cz ${esc(opts.cls || '')}" data-cz role="region" aria-roledescription="carousel" aria-label="${esc(label)}">
+      <div class="cz-track" data-cz-track tabindex="0" aria-label="${esc(label)}: use the arrow keys to move between photos">${urls.map((u, i) => `<figure class="cz-slide" role="group" aria-roledescription="slide" aria-label="Photo ${i + 1} of ${n}">
+        <button type="button" class="cz-open" data-cz-open="${i}" aria-label="Open photo ${i + 1} of ${n} full screen"><img src="${esc(u)}" alt="${esc(alt)}, photo ${i + 1} of ${n}" loading="lazy" decoding="async" draggable="false"></button></figure>`).join('')}</div>
+      ${n > 1 ? `<button type="button" class="cz-nav cz-prev" data-cz-step="-1" aria-label="Previous photo" disabled>${ic('caret-left')}</button><button type="button" class="cz-nav cz-next" data-cz-step="1" aria-label="Next photo">${ic('caret-right')}</button>
+      <div class="cz-foot"><span class="cz-dots">${urls.map((_, i) => `<button type="button" class="cz-dot" data-cz-go="${i}" aria-label="Show photo ${i + 1} of ${n}" ${i ? '' : 'aria-current="true"'}></button>`).join('')}</span><span class="cz-count" aria-live="polite">1 / ${n}</span></div>` : ''}
+      <span class="cz-hint">${ic('magnifying-glass-plus')}Tap a photo to zoom</span></div>`;
+  };
+  // A small first-photo thumbnail for list rows (decorative: the row itself opens the item). count > 1 shows "+n".
+  const photoThumb = (url, count) => (url ? `<span class="cz-mini"><img src="${esc(url)}" alt="" loading="lazy">${count > 1 ? `<b>+${esc(count - 1)}</b>` : ''}</span>` : '');
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const czIndex = track => (track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : 0);
+  const czGo = (cz, i) => { const t = cz.querySelector('[data-cz-track]'), n = t.children.length; i = Math.max(0, Math.min(n - 1, i));
+    t.scrollTo({ left: i * t.clientWidth, behavior: reducedMotion() ? 'auto' : 'smooth' }); czSync(cz, i); };
+  function czSync(cz, i) {
+    const t = cz.querySelector('[data-cz-track]'), n = t.children.length; if (i == null) i = czIndex(t);
+    cz.querySelectorAll('[data-cz-go]').forEach((d, k) => { if (k === i) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
+    const c = cz.querySelector('.cz-count'); if (c && c.textContent !== `${i + 1} / ${n}`) c.textContent = `${i + 1} / ${n}`;
+    const p = cz.querySelector('.cz-prev'), x = cz.querySelector('.cz-next'); if (p) p.disabled = i <= 0; if (x) x.disabled = i >= n - 1;
+  }
+  let czRaf = 0;
+  document.addEventListener('scroll', e => { const t = e.target; if (!t || !t.matches || !t.matches('[data-cz-track]')) return;
+    cancelAnimationFrame(czRaf); czRaf = requestAnimationFrame(() => czSync(t.closest('[data-cz]'))); }, true); // scroll does not bubble: capture it
+  document.addEventListener('keydown', e => {
+    if (lb.isOpen() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    const cz = e.target.closest && e.target.closest('[data-cz]'); if (!cz) return;
+    e.preventDefault(); czGo(cz, czIndex(cz.querySelector('[data-cz-track]')) + (e.key === 'ArrowRight' ? 1 : -1));
+  });
+  // Capture phase on window, so a carousel inside a clickable card never also triggers the card's data-act.
+  window.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-cz-open],[data-cz-step],[data-cz-go]'); if (!t) return;
+    const cz = t.closest('[data-cz]'); if (!cz) return;
+    e.preventDefault(); e.stopPropagation();
+    const track = cz.querySelector('[data-cz-track]');
+    if (t.dataset.czStep) czGo(cz, czIndex(track) + Number(t.dataset.czStep));
+    else if (t.dataset.czGo) czGo(cz, Number(t.dataset.czGo));
+    else lb.open([...track.querySelectorAll('img')].map(i => ({ src: i.getAttribute('src'), alt: i.getAttribute('alt') || '' })), Number(t.dataset.czOpen), t);
+  }, true);
+
+  // Lightbox: full-screen viewer with zoom (buttons, wheel, double-click/double-tap, pinch) and drag to pan.
+  const lb = (() => {
+    let el = null, img = null, stage = null, items = [], idx = 0, opener = null, overflow = '';
+    let s = 1, x = 0, y = 0; // scale and pan (px, from the centre)
+    const MAX = 5, pts = new Map(); let pinch = null, drag = null, swipe = null, lastTap = { t: 0, x: 0, y: 0 };
+    const isOpen = () => !!(el && !el.hidden);
+    const apply = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${s})`; el.classList.toggle('zoomed', s > 1.01);
+      el.querySelector('[data-lb=out]').disabled = s <= 1.01; el.querySelector('[data-lb=in]').disabled = s >= MAX - 0.01; el.querySelector('[data-lb=reset]').disabled = s <= 1.01; };
+    const clampPan = () => { const w = img.offsetWidth * s, h = img.offsetHeight * s, W = stage.clientWidth, H = stage.clientHeight;
+      const mx = Math.max(0, (w - W) / 2), my = Math.max(0, (h - H) / 2); x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); };
+    // Zoom to scale ns keeping the point (cx, cy) (client coordinates) still under the finger or cursor.
+    const zoomTo = (ns, cx, cy) => { ns = Math.max(1, Math.min(MAX, ns)); const r = stage.getBoundingClientRect();
+      const px = (cx == null ? r.left + r.width / 2 : cx) - (r.left + r.width / 2), py = (cy == null ? r.top + r.height / 2 : cy) - (r.top + r.height / 2);
+      x = px - (px - x) * (ns / s); y = py - (py - y) * (ns / s); s = ns; if (s <= 1.01) { s = 1; x = 0; y = 0; } clampPan(); apply(); };
+    const reset = () => { s = 1; x = 0; y = 0; pinch = drag = swipe = null; pts.clear(); if (img) apply(); };
+    function show(i) {
+      idx = (i + items.length) % items.length; reset();
+      const it = items[idx]; img.src = it.src; img.alt = it.alt;
+      el.querySelector('.lb-count').textContent = items.length > 1 ? `Photo ${idx + 1} of ${items.length}` : 'Photo';
+      el.querySelectorAll('.lb-nav').forEach(b => { b.hidden = items.length < 2; });
+    }
+    function build() {
+      el = document.createElement('div'); el.className = 'lb'; el.hidden = true;
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Photo viewer');
+      el.innerHTML = `<div class="lb-bar"><span class="lb-count" aria-live="polite"></span><span class="lb-tools">
+          <button type="button" class="lb-btn" data-lb="out" aria-label="Zoom out">${ic('magnifying-glass-minus')}</button>
+          <button type="button" class="lb-btn" data-lb="in" aria-label="Zoom in">${ic('magnifying-glass-plus')}</button>
+          <button type="button" class="lb-btn" data-lb="reset" aria-label="Reset zoom">${ic('arrows-in')}</button>
+          <button type="button" class="lb-btn lb-close" data-lb="close" aria-label="Close photo viewer">${ic('x')}</button></span></div>
+        <div class="lb-stage"><img class="lb-img" alt="" draggable="false"></div>
+        <button type="button" class="lb-btn lb-nav lb-prev" data-lb="prev" aria-label="Previous photo">${ic('caret-left')}</button>
+        <button type="button" class="lb-btn lb-nav lb-next" data-lb="next" aria-label="Next photo">${ic('caret-right')}</button>
+        <p class="lb-help">Pinch, scroll or double-tap to zoom. Drag to move. Esc closes.</p>`;
+      img = el.querySelector('.lb-img'); stage = el.querySelector('.lb-stage');
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-lb]');
+        if (!b) return;
+        const a = b.dataset.lb;
+        if (a === 'close') close(); else if (a === 'prev') show(idx - 1); else if (a === 'next') show(idx + 1);
+        else if (a === 'in') zoomTo(s * 1.5); else if (a === 'out') zoomTo(s / 1.5); else if (a === 'reset') reset();
+      });
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        else if (e.key === 'ArrowLeft' && s <= 1.01) { e.preventDefault(); show(idx - 1); }
+        else if (e.key === 'ArrowRight' && s <= 1.01) { e.preventDefault(); show(idx + 1); }
+        else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomTo(s * 1.5); }
+        else if (e.key === '-') { e.preventDefault(); zoomTo(s / 1.5); }
+        else if (e.key === '0') { e.preventDefault(); reset(); }
+        else if (e.key === 'Tab') { // focus stays inside the dialog
+          const f = [...el.querySelectorAll('button:not([disabled]):not([hidden])')]; if (!f.length) return;
+          const i = f.indexOf(document.activeElement);
+          if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+        }
+      });
+      stage.addEventListener('wheel', e => { e.preventDefault(); zoomTo(s * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002)), e.clientX, e.clientY); }, { passive: false });
+      stage.addEventListener('dblclick', e => { e.preventDefault(); zoomTo(s > 1.01 ? 1 : 2, e.clientX, e.clientY); });
+      stage.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.classList.add('moving'); // no easing while a finger moves it
+        if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s }; drag = swipe = null; }
+        else if (pts.size === 1) { if (s > 1.01) drag = { x: e.clientX, y: e.clientY, x0: x, y0: y }; else swipe = { x: e.clientX, y: e.clientY, onImg: e.target === img }; }
+      });
+      stage.addEventListener('pointermove', e => {
+        if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()]; zoomTo(pinch.s * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d), (a.x + b.x) / 2, (a.y + b.y) / 2); }
+        else if (drag) { x = drag.x0 + e.clientX - drag.x; y = drag.y0 + e.clientY - drag.y; clampPan(); apply(); }
+      });
+      const up = e => {
+        if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); if (!pts.size) el.classList.remove('moving');
+        if (pinch && pts.size < 2) { pinch = null; const [p] = [...pts.values()]; drag = p && s > 1.01 ? { x: p.x, y: p.y, x0: x, y0: y } : null; return; }
+        if (swipe && e.type === 'pointerup') {
+          const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, onImg = swipe.onImg; swipe = null;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && items.length > 1) { show(idx + (dx < 0 ? 1 : -1)); return; }
+          if (!onImg && Math.abs(dx) < 10 && Math.abs(dy) < 10) { close(); return; } // a tap on the dark area around the photo closes
+          if (e.pointerType !== 'mouse' && Math.abs(dx) < 10 && Math.abs(dy) < 10) { // double-tap (touch): toggle 2x at the tap
+            const now = Date.now();
+            if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap.t = 0; zoomTo(2, e.clientX, e.clientY); return; }
+            lastTap = { t: now, x: e.clientX, y: e.clientY };
+          }
+        } else if (drag && !pts.size) {
+          drag = null;
+          if (e.pointerType !== 'mouse') { const now = Date.now(); if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap.t = 0; zoomTo(1); return; } lastTap = { t: now, x: e.clientX, y: e.clientY }; }
+        }
+      };
+      stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+      window.addEventListener('resize', () => { if (isOpen()) { clampPan(); apply(); } });
+      document.body.appendChild(el);
+    }
+    function open(list, i, from) {
+      if (!list || !list.length) return;
+      if (!el) build();
+      items = list; opener = from || document.activeElement;
+      if (!isOpen()) { overflow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; document.body.classList.add('lb-lock'); }
+      el.hidden = false; el.classList.toggle('lb-calm', reducedMotion()); show(i || 0);
+      el.querySelector('.lb-close').focus();
+    }
+    function close() {
+      if (!isOpen()) return;
+      el.hidden = true; reset(); img.removeAttribute('src');
+      document.documentElement.style.overflow = overflow; document.body.classList.remove('lb-lock');
+      if (opener && opener.isConnected && opener.focus) opener.focus();
+      opener = null;
+    }
+    return { open, close, isOpen };
+  })();
+
+  return { sound, soundBtn, $, esc, ic, toast, api, guard, CATS,
+    MAX_PHOTOS, photoList, photoPicker, photoPicks, clearPhotos, carousel, photoThumb, lightbox: lb, catLabel, catIcon, TYPE, dt, day, stamp, hoursOld, ageLabel, isOpen, overdue, todayLabel, initials, firstName, greeting, hero, heroStrip, notifier, kebab, cardPanel,
     STEP_DEF, stageOf, statusTag, stepper, stars, noticeIcon, photoSlot, residentSummary, adminSummary, ring, fileToUpload, rid, SOCIETY, EMERGENCY_TYPES, CONTACT_ICONS, qrSvg, logo, dateLong, leaseInfo, live, liveBadge,
     POSITION, positionLabel, isGov, PROGRESS, progressLabel, rupees, costTag, updatesList, updatePhotoUrl, TICKET_KINDS, ticketTag, maintBanner, whenText, RAPI };
 })();

@@ -171,7 +171,7 @@ function createApp(opts = {}) {
       // Department decides the rest: maintenance gets inventory, cleaning gets waste. Nothing else.
       const dept = u.department || 'maintenance';
       const ok = COMMON_PATH(p, req.method) || (u.role === 'staff' && (p.startsWith('/api/staff/') || (req.method === 'GET' && /^\/api\/parcels\/card\/[^/]+$/.test(p)) ||
-        (dept === 'maintenance' && (p === '/api/inventory' || p.startsWith('/api/inventory/'))) || (dept === 'cleaning' && (p === '/api/waste/logs' || p === '/api/waste/schedule')) || /^\/api\/requests(\/\d+(\/(comments|photo|updates(\/\d+\/photo)?|estimate))?)?$/.test(p))) ||
+        (dept === 'maintenance' && (p === '/api/inventory' || p.startsWith('/api/inventory/'))) || (dept === 'cleaning' && (p === '/api/waste/logs' || p === '/api/waste/schedule')) || /^\/api\/requests(\/\d+(\/(comments|photo|photos\/\d+|updates(\/\d+\/photo)?|estimate))?)?$/.test(p))) ||
         (u.role === 'it' && p.startsWith('/api/it/'));
       if (!ok) return res.status(403).json({ error: 'Not allowed for this account' });
       if (u.role === 'staff' && p === '/api/requests' && req.method !== 'GET') return res.status(403).json({ error: 'Not allowed for this account' });
@@ -572,6 +572,34 @@ function createApp(opts = {}) {
       return MAGIC[ext].every((x, i) => b[i] === x);
     } catch { return false; }
   };
+  // Photo carousels (docs/attachments-api.md): up to MAX_PHOTOS images in field "photos" (requests also take the old
+  // single "photo"). Every file is checked like a single photo; one bad file refuses the whole upload and nothing is kept.
+  const MAX_PHOTOS = 6;
+  const uploadMany = multer({
+    storage: multer.diskStorage({ destination: uploadDir, filename: (req, f, cb) => cb(null, crypto.randomUUID() + EXT[f.mimetype]) }),
+    limits: { fileSize: 5 * 1024 * 1024, files: MAX_PHOTOS },
+    fileFilter: (req, f, cb) => cb(EXT[f.mimetype] ? null : new Error('Only JPEG, PNG or WebP photos are allowed'), !!EXT[f.mimetype]),
+  });
+  const rmUpload = name => { if (name) try { fs.unlinkSync(path.join(uploadDir, path.basename(name))); } catch { /* already gone */ } };
+  const photoFiles = req => [...((req.files && req.files.photo) || []), ...((req.files && req.files.photos) || [])];
+  const dropPhotos = req => { for (const f of photoFiles(req)) rmUpload(f.filename); };
+  const photoUpload = fields => (req, res, next) => uploadMany.fields(fields.map(name => ({ name, maxCount: MAX_PHOTOS })))(req, res, err => {
+    if (err) {
+      dropPhotos(req); // multer removes its own partial files; this catches any already handed over
+      const many = err.code === 'LIMIT_FILE_COUNT' || (err.code === 'LIMIT_UNEXPECTED_FILE' && fields.includes(err.field));
+      return res.status(400).json({ error: many ? `Up to ${MAX_PHOTOS} photos` : err.message });
+    }
+    const files = photoFiles(req);
+    if (files.length > MAX_PHOTOS) { dropPhotos(req); return res.status(400).json({ error: `Up to ${MAX_PHOTOS} photos` }); }
+    if (files.some(f => !validImage(f))) { dropPhotos(req); return res.status(400).json({ error: 'File is not a valid JPEG, PNG or WebP image' }); }
+    next();
+  });
+  const addAttachments = (entity, id, files) => files.forEach((f, i) => run('INSERT INTO attachments(entity,entity_id,file,position) VALUES(?,?,?,?)', entity, Number(id), f.filename, i));
+  const attachmentFiles = (entity, id) => q('SELECT file FROM attachments WHERE entity=? AND entity_id=? ORDER BY position, id', entity, Number(id)).map(a => a.file);
+  const attachmentCounts = entity => new Map(q('SELECT entity_id, COUNT(*) AS n FROM attachments WHERE entity=? GROUP BY entity_id', entity).map(a => [a.entity_id, a.n]));
+  const photoUrls = (base, id, n) => Array.from({ length: n }, (_, i) => `/api/${base}/${id}/photos/${i}`);
+  const photoCount = s => (s ? ` (${s} photo${s === 1 ? '' : 's'})` : '');
+  const sendUpload = (res, name) => res.set('Cache-Control', 'private, max-age=3600').sendFile(path.join(uploadDir, path.basename(name)), err => { if (err && !res.headersSent) res.status(404).end(); });
   const REQ_SELECT = `SELECT r.*, u.name AS resident_name, u.flat, v.name AS vendor_name, sa.name AS assignee_name FROM requests r
     JOIN users u ON u.id=r.user_id LEFT JOIN vendors v ON v.id=r.vendor_id LEFT JOIN users sa ON sa.id=r.assignee_id`;
   // Residents see their own requests and any request from their own flat (owner and family share a flat view).
@@ -583,30 +611,34 @@ function createApp(opts = {}) {
   const canReopen = (u, r) => u.role === 'resident' && r.status === 'closed' &&
     (r.user_id === u.id || (u.resident_type === 'owner' && !!u.flat && r.flat === u.flat)) &&
     (Date.now() - Date.parse(String(r.closed_at || r.updated_at).replace(' ', 'T') + 'Z')) <= REOPEN_DAYS * 864e5;
-  const shape = (r, u) => {
+  // photos: carousel URLs in order. A request from before attachments (or from WhatsApp/Telegram) with only
+  // requests.photo shows that one photo. counts: optional Map(request id -> attachment count) for lists.
+  const reqPhotoCount = (r, counts) => { const n = counts ? counts.get(r.id) || 0 : one("SELECT COUNT(*) AS n FROM attachments WHERE entity='request' AND entity_id=?", r.id).n; return n || (r.photo ? 1 : 0); };
+  const shape = (r, u, counts) => {
     const { photo, ai_category, ai_priority, ai_summary, ai_vendor_id, ai_source, ai_confidence, ai_action, ...rest } = r;
     const ai = u && u.role === 'admin' && ai_category ? { ai: { category: ai_category, priority: ai_priority, summary: ai_summary, vendor_id: ai_vendor_id, source: ai_source, confidence: ai_confidence, action: ai_action } } : {};
-    return { ...rest, ...ai, has_photo: !!photo, can_rate: !!u && canRate(u, r), can_reopen: !!u && canReopen(u, r) };
+    return { ...rest, ...ai, has_photo: !!photo, photos: photoUrls('requests', r.id, reqPhotoCount(r, counts)), can_rate: !!u && canRate(u, r), can_reopen: !!u && canReopen(u, r) };
   };
 
   app.post('/api/requests', auth, can('request.create'),
-    (req, res, next) => upload.single('photo')(req, res, err => (err ? res.status(400).json({ error: err.message }) : next())),
+    photoUpload(['photo', 'photos']),
     (req, res) => {
-      if (req.file && !validImage(req.file)) { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: 'File is not a valid JPEG, PNG or WebP image' }); }
+      const files = photoFiles(req);
       const category = req.body.category, title = str(req.body.title, 120), description = str(req.body.description, 2000);
       if (!CATEGORIES.includes(category) || !title) {
-        if (req.file) fs.unlink(req.file.path, () => {});
+        dropPhotos(req);
         return res.status(400).json({ error: 'Valid category and title are required' });
       }
       const dupR = dupRequest(req.user, category, title);
       if (dupR) {
-        if (req.file) fs.unlink(req.file.path, () => {});
+        dropPhotos(req);
         log(req.user.id, 'request', dupR.id, 'duplicate_ignored', `${category}: ${title}`);
         return res.status(200).json({ id: dupR.id, duplicate: true });
       }
       const r = run('INSERT INTO requests(user_id,category,title,description,photo) VALUES(?,?,?,?,?)',
-        req.user.id, category, title, description, req.file ? req.file.filename : null);
-      log(req.user.id, 'request', r.lastInsertRowid, 'created', `${category}: ${title}`);
+        req.user.id, category, title, description, files.length ? files[0].filename : null);
+      addAttachments('request', r.lastInsertRowid, files);
+      log(req.user.id, 'request', r.lastInsertRowid, 'created', `${category}: ${title}${photoCount(files.length)}`);
       const tri = applyTriage(Number(r.lastInsertRowid), title + '. ' + description);
       for (const id of committeeIds()) notify(id, `New ${category} request from flat ${req.user.flat}: ${title}${tri.priority === 'urgent' ? ' (AI: urgent)' : ''}`);
       desk.alert('request', Number(r.lastInsertRowid));
@@ -620,7 +652,8 @@ function createApp(opts = {}) {
     if (STATUSES.includes(req.query.status)) { where.push('r.status=?'); p.push(req.query.status); }
     if (CATEGORIES.includes(req.query.category)) { where.push('r.category=?'); p.push(req.query.category); }
     if (['whatsapp', 'telegram', 'app'].includes(req.query.source)) { where.push('r.source=?'); p.push(req.query.source); }
-    res.json(q(`${REQ_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.id DESC`, ...p).map(r => shape(r, req.user)));
+    const counts = attachmentCounts('request');
+    res.json(q(`${REQ_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.id DESC`, ...p).map(r => shape(r, req.user, counts)));
   });
   app.get('/api/requests/:id', auth, (req, res) => {
     const r = one(`${REQ_SELECT} WHERE r.id=?`, req.params.id);
@@ -632,7 +665,15 @@ function createApp(opts = {}) {
   app.get('/api/requests/:id/photo', auth, (req, res) => {
     const r = one(`${REQ_SELECT} WHERE r.id=?`, req.params.id);
     if (!r || !r.photo || !canSee(req.user, r)) return res.status(404).end();
-    res.set('Cache-Control', 'private, max-age=3600').sendFile(path.join(uploadDir, path.basename(r.photo)), err => { if (err && !res.headersSent) res.status(404).end(); });
+    sendUpload(res, r.photo);
+  });
+  // Carousel photo n (0-based) of a request: same visibility rule as the request itself.
+  app.get('/api/requests/:id/photos/:n', auth, (req, res) => {
+    const r = one(`${REQ_SELECT} WHERE r.id=?`, req.params.id);
+    if (!r || !canSee(req.user, r) || !/^\d+$/.test(req.params.n)) return res.status(404).end();
+    const files = attachmentFiles('request', r.id), name = files.length ? files[Number(req.params.n)] : (Number(req.params.n) === 0 ? r.photo : null);
+    if (!name) return res.status(404).end();
+    sendUpload(res, name);
   });
 
   app.get('/api/requests/:id/comments', auth, (req, res) => {
@@ -851,12 +892,25 @@ function createApp(opts = {}) {
   });
 
   // ---- notices & notifications
-  app.get('/api/notices', auth, feat('notices'), can('notice.read'), (req, res) => res.json(q('SELECT n.*,u.name AS author FROM notices n JOIN users u ON u.id=n.author_id ORDER BY n.id DESC')));
-  app.post('/api/notices', auth, admin, (req, res) => {
+  app.get('/api/notices', auth, feat('notices'), can('notice.read'), (req, res) => {
+    const counts = attachmentCounts('notice');
+    res.json(q('SELECT n.*,u.name AS author FROM notices n JOIN users u ON u.id=n.author_id ORDER BY n.id DESC').map(n => ({ ...n, photos: photoUrls('notices', n.id, counts.get(n.id) || 0) })));
+  });
+  // Notice photos: anyone who can read notices (same checks as the list).
+  app.get('/api/notices/:id/photos/:n', auth, feat('notices'), can('notice.read'), (req, res) => {
+    if (!/^\d+$/.test(req.params.n)) return res.status(404).end();
+    const name = attachmentFiles('notice', req.params.id)[Number(req.params.n)];
+    if (!name) return res.status(404).end();
+    sendUpload(res, name);
+  });
+  // JSON { title, body } or multipart with up to 6 "photos" (docs/attachments-api.md).
+  app.post('/api/notices', auth, admin, photoUpload(['photos']), (req, res) => {
+    const files = photoFiles(req);
     const title = str(req.body.title, 150), body = str(req.body.body, 5000);
-    if (!title || !body) return res.status(400).json({ error: 'Title and body are required' });
+    if (!title || !body) { dropPhotos(req); return res.status(400).json({ error: 'Title and body are required' }); }
     const r = run('INSERT INTO notices(title,body,author_id) VALUES(?,?,?)', title, body, req.user.id);
-    log(req.user.id, 'notice', r.lastInsertRowid, 'posted', title);
+    addAttachments('notice', r.lastInsertRowid, files);
+    log(req.user.id, 'notice', r.lastInsertRowid, 'posted', title + photoCount(files.length));
     for (const u of q("SELECT id FROM users WHERE status='approved' AND role NOT IN ('guard','staff','it') AND id!=?", req.user.id)) notify(u.id, `New notice: ${title}`); // guards, staff and IT cannot read notices, so do not notify them
     // Broadcast (faculty review): residents who linked Telegram get the notice in their chat too.
     let telegram_sent = 0;
@@ -867,8 +921,11 @@ function createApp(opts = {}) {
   app.delete('/api/notices/:id', auth, admin, (req, res) => {
     const n = one('SELECT * FROM notices WHERE id=?', req.params.id);
     if (!n) return res.status(404).json({ error: 'Notice not found' });
+    const files = attachmentFiles('notice', n.id);
     run('DELETE FROM notices WHERE id=?', n.id);
-    log(req.user.id, 'notice', n.id, 'deleted', n.title);
+    run("DELETE FROM attachments WHERE entity='notice' AND entity_id=?", n.id);
+    for (const f of files) rmUpload(f);
+    log(req.user.id, 'notice', n.id, 'deleted', n.title + photoCount(files.length));
     res.json({ ok: true });
   });
   app.get('/api/notifications/unread-count', auth, (req, res) => res.json({ n: one('SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND is_read=0', req.user.id).n }));

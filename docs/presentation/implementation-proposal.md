@@ -23,19 +23,25 @@ Milestones: end W7 pilot go/no-go | start W8 go-live for all wings | end W12 hyp
 
 Assumptions: 200 flats in 3 wings; committee available 2 hours a week; the resident list exists in a spreadsheet. Data import uses the portal's own bulk upload (dry run first), so every row is audited.
 
-## 3. Setup fee plus a per-flat subscription
-Price scales with society size and fits the monthly maintenance bill; add-ons only if wanted.
+## 3. Low setup fee, tiered per-flat subscription
+Charged the way Indian society apps charge: per flat per month, billed annually in advance.
 
 | Part | Price | Includes |
 | --- | --- | --- |
-| One-time setup | ₹1,50,000 per society | Discovery, configuration, CSV data migration; one-wing pilot and training; 4 weeks of hypercare; 50% at kick-off, 50% at go-live |
-| Core subscription | ₹30 per flat per month | Requests, notices, dashboards, audit; society modules and resident services; hosting, backups, updates, support; 12-month term, billed yearly |
-| Add-ons (each) | +₹5 per flat per month | Messaging intake: Telegram, WhatsApp (messages at cost); AI module: triage, notice drafts, digest; NFC gate cards (cards and readers at cost) |
+| One-time setup | ₹25,000 per society | Onboarding, data migration via bulk CSV, training; waived with a 2-year annual commitment |
+| Basic | ₹15 per flat per month | Gate and visitors, notices, requests and tracking |
+| Standard (worked example) | ₹25 per flat per month | Everything in Basic, plus dues, wallet, amenities, staff and vendor management |
+| Premium | ₹35 per flat per month | Everything in Standard, plus WhatsApp and Telegram intake, AI triage, NFC gate cards |
 
-Worked example, 200 flats with all three add-ons (₹45 per flat per month): ₹9,000 subscription per month; ₹1.08 L per year; ₹5.19 L paid by the society over 3 years including setup, NFC hardware and WhatsApp messages at cost; about ₹72 per flat per month on a 3-year average.
+Terms: billed annually in advance; WhatsApp messages and NFC hardware at cost; GST 18% extra.
+Market: ₹9–50 per flat/month (MyGate, NoBrokerHood, ADDA, ApnaComplex); onboarding usually free or low.
 
-## 4. Three-year cost: about ₹57 per flat a month
-Total cost of ownership by component, whoever pays it (estimates, INR, 200 flats).
+Worked example, 200 flats on Standard (₹25 per flat per month): ₹5,000 subscription per month; ₹60,000 per year; ₹2.05 L over 3 years including the ₹25,000 setup (₹1.80 L if waived); ₹28.5 per flat per month including setup (₹25 if waived).
+
+Sources: MyGate, NoBrokerHood, ADDA, ApnaComplex, GateKeeperZero via public listings and third-party reviews, Dec 2026. Most vendors do not publish list prices, so market figures are ranges.
+
+## 4. First client runs at a loss; scale pays it back
+Our cost for a 200-flat society on Premium scope, against our revenue (estimates, INR).
 
 | Cost item | Basis (assumption) | Year 1 | Year 2 | Year 3 | 3-year |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -47,12 +53,15 @@ Total cost of ownership by component, whoever pays it (estimates, INR, 200 flats
 | NFC cards and readers | 300 cards, 2 readers, spares | 21,000 | 3,000 | 3,000 | 27,000 |
 | AI API usage | ~600 calls/month, small model | 4,000 | 4,000 | 4,000 | 12,000 |
 | Support staff | 0.1 FTE at ₹30,000/month | 36,000 | 36,000 | 36,000 | 1,08,000 |
-| **Total** | | **2,48,000** | **80,000** | **80,000** | **4,08,000** |
-| **Per flat per month** | ÷ 200 flats ÷ 12 | **₹103** | **₹33** | **₹33** | **₹57** |
+| **Total cost** | | **2,48,000** | **80,000** | **80,000** | **4,08,000** |
+| **Cost per flat per month** | ÷ 200 flats ÷ 12 | **₹103** | **₹33** | **₹33** | **₹57** |
+| **Revenue (Premium)** | Setup + ₹35 + pass-through | **1,36,000** | **93,000** | **93,000** | **3,22,000** |
+| **Net to us** | Revenue minus cost | **−1,12,000** | **+13,000** | **+13,000** | **−86,000** |
 
-Callouts: ₹103 per flat per month in Year 1 (setup-heavy); ₹33 to run from Year 2; ₹57 over 3 years.
+Callouts: ₹57, our cost per flat per month over 3 years (₹33 from Year 2); −₹1.12 L in Year 1 for the first society, not paid back by Year 3 (−₹86,000); +₹48,500 in Year 1 per new society once about 10 share hosting and support, so break-even in Year 1.
 
-Assumptions: 200 flats; US$1 = ₹88; Telegram intake is free; NFC readers about ₹4,500 each and 10% of cards replaced a year; AI calls send redacted text only; support is shared across clients. Our price (₹5.19 L over 3 years, slide 3) exceeds this ₹4.08 L cost; the gap funds updates, risk and margin.
+Why: the ₹25,000 setup fee covers a sixth of our first rollout (₹1.5 L of effort), and one society cannot carry hosting and support alone.
+Assumptions: revenue = ₹25,000 setup + ₹84,000/yr subscription + WhatsApp and NFC at cost; US$1 = ₹88; Telegram free; AI sends redacted text only. At scale: 10 societies share hosting (₹60,000/yr), n8n and 0.5 FTE support; a repeat rollout takes about 15 person-days. Per new society at that scale, Year 1 cost is about ₹87,500 (₹30,000 rollout, ₹26,500 shared run cost, ₹31,000 WhatsApp, NFC and AI) against ₹1,36,000 revenue.
 
 ## 5. Who delivers it, and our exit if not chosen
 Six-person team from our [contribution matrix](../contribution-matrix.md), about 1.3 FTE for 12 weeks, then 0.1 FTE support.

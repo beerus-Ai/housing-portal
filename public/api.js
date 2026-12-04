@@ -39,8 +39,10 @@ window.API = (() => {
       aiAction: id => call('POST', `/api/requests/${encodeURIComponent(id)}/ai-action`), // approve the suggested action -> { ok, action, plate?|vendor? }
       aiDismiss: id => call('POST', `/api/requests/${encodeURIComponent(id)}/ai-action/dismiss`), // { ok }
       get: rid => call('GET', `/api/requests/${id(rid)}`),
-      create: formData => call('POST', '/api/requests', formData), // multipart: category, title, description, photo. 201 {id}; 200 {id, duplicate: true} when the same flat raised a matching open request (same category, same or contained title) in the last 5 minutes
-      photoUrl: rid => `/api/requests/${id(rid)}/photo`,
+      // list and get items carry photos: ['/api/requests/:id/photos/0', ...] (carousel order; [] when none) and has_photo (docs/attachments-api.md)
+      create: formData => call('POST', '/api/requests', formData), // multipart: category, title, description, photos (up to 6, JPEG/PNG/WebP, 5 MB each; the old single "photo" still works). 201 {id}; 200 {id, duplicate: true} when the same flat raised a matching open request (same category, same or contained title) in the last 5 minutes; 400 for 7+ photos or any bad file (nothing is kept)
+      photoUrl: rid => `/api/requests/${id(rid)}/photo`, // first photo (older clients)
+      photosUrl: (rid, n) => `/api/requests/${id(rid)}/photos/${id(n)}`, // carousel photo n (0-based), same visibility as the request
       assign: (rid, vendorId) => call('POST', `/api/requests/${id(rid)}/assign`, { vendor_id: vendorId }),
       setStatus: (rid, status, note) => call('POST', `/api/requests/${id(rid)}/status`, { status, note }),
       rate: (rid, rating, comment) => call('POST', `/api/requests/${id(rid)}/rate`, { rating, comment }),
@@ -48,8 +50,14 @@ window.API = (() => {
       addComment: (rid, body) => call('POST', `/api/requests/${id(rid)}/comments`, { body }),
     },
     notices: {
-      list: () => call('GET', '/api/notices'),
-      create: body => call('POST', '/api/notices', body), // { title, body }
+      list: () => call('GET', '/api/notices'), // [{ id, title, body, author, created_at, photos: ['/api/notices/:id/photos/0', ...] }]
+      create: body => call('POST', '/api/notices', body), // { title, body } (JSON) or a FormData with title, body and up to 6 "photos"
+      createWithPhotos: (body, files) => { // multipart notice: files = File[] (max 6, JPEG/PNG/WebP, 5 MB each). 201 { id, telegram_sent }
+        const fd = new FormData(); fd.set('title', body.title || ''); fd.set('body', body.body || '');
+        for (const f of files || []) fd.append('photos', f, f.name || 'photo');
+        return call('POST', '/api/notices', fd);
+      },
+      photoUrl: (nid, n) => `/api/notices/${id(nid)}/photos/${id(n)}`, // notice photo n: anyone who can read notices
       remove: nid => call('DELETE', `/api/notices/${id(nid)}`),
     },
     notifications: {

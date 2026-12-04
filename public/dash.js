@@ -23,7 +23,7 @@
     if (md.dues_overdue) items.push({ icon: 'receipt', text: `Maintenance dues overdue: ${HP.rupees(md.dues_balance)}`, sub: 'Pay the society office', page: 'dues', tone: 'warn', cta: 'View' });
     if (sv.next_event) items.push({ icon: 'calendar-star', text: sv.next_event.title, sub: `${dateLong(sv.next_event.starts_at.slice(0, 10))} at ${sv.next_event.starts_at.slice(11)}${sv.next_event.location ? ' · ' + sv.next_event.location : ''}`, page: 'events', cta: 'RSVP' });
     const fresh = notices.find(n => Date.now() - Date.parse(String(n.created_at).replace(' ', 'T') + 'Z') < 7 * 864e5);
-    if (fresh) items.push({ icon: noticeIcon(fresh), text: fresh.title, sub: 'New notice from the committee', page: 'notices', cta: 'Read' });
+    if (fresh) items.push({ icon: noticeIcon(fresh), thumb: (fresh.photos || [])[0], text: fresh.title, sub: (fresh.photos || []).length ? `New notice from the committee · ${fresh.photos.length} photo${fresh.photos.length > 1 ? 's' : ''}` : 'New notice from the committee', page: 'notices', cta: 'Read' });
     const bits = [open.length ? `${open.length} request${open.length > 1 ? 's' : ''} in progress` : 'No open requests', sv.parcels_waiting ? `${sv.parcels_waiting} parcel${sv.parcels_waiting > 1 ? 's' : ''} at the gate` : ''].filter(Boolean);
     page(`<div class="calm">${HP.hero({ theme: 'home', name: S.me.name, kicker: `Flat ${S.me.flat || ''} · ${todayLabel()}`, line: esc(bits.join(' · ')) + (open.length ? '' : '. Everything is in order.'),
       actions: [allowed('raise') ? ['Raise a request', 'plus-circle', 'raise', true] : null, ['Track my requests', 'list-checks', 'requests']].filter(Boolean) })}
