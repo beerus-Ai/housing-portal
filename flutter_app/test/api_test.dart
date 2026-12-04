@@ -55,9 +55,10 @@ void main() {
       return http.StreamedResponse(Stream.value(utf8.encode('{"id":7}')), 201);
     });
     final api = Api('http://x', client: client, cookie: 'connect.sid=1');
-    final id = await api.createRequest(
+    final created = await api.createRequest(
         category: 'plumbing', title: 'Leak', photoBytes: [0xFF, 0xD8, 0xFF], photoName: 'p.jpg');
-    expect(id, 7);
+    expect(created.id, 7);
+    expect(created.duplicate, isFalse);
     expect(sent.headers['cookie'], 'connect.sid=1');
     expect(body, contains('name="category"'));
     expect(body, contains('plumbing'));

@@ -258,8 +258,9 @@ class CounterState extends State<CounterScreen> {
             const SizedBox(height: 8),
             Wrap(spacing: 16, runSpacing: 4, children: [
               if (bal != null) Text('Wallet ${rupees(bal)}', key: const Key('walletBalance'), style: const TextStyle(fontWeight: FontWeight.w700, color: Palette.accent700)),
-              if (credit != null)
-                Text('On account ${rupees(asNum(credit['used']))}${credit['limit'] != null ? ' of ${rupees(asNum(credit['limit']))}' : ''}', style: const TextStyle(color: Colors.black54)),
+              // Credit was removed on 2026-12-05; only unpaid bills from before then are shown, never a limit.
+              if (credit != null && (asNum(credit['used']) ?? 0) > 0)
+                Text('Older account bills ${rupees(asNum(credit['used']))}', style: const TextStyle(color: Colors.black54)),
             ]),
           ]),
         ),

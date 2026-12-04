@@ -5,6 +5,15 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 /// Error returned by the portal API ({"error": "..."}), with the HTTP status.
+/// A new request or emergency: `{id}`, or `{id, duplicate: true}` when the same flat already reported the same thing
+/// and it is still open (the server returns 200 with the existing id instead of creating a second one).
+typedef Created = ({int id, bool duplicate});
+
+Created parseCreated(dynamic body) {
+  final m = body as Map;
+  return (id: (m['id'] as num).toInt(), duplicate: m['duplicate'] == true);
+}
+
 class ApiException implements Exception {
   ApiException(this.status, this.message);
   final int status;
@@ -108,6 +117,34 @@ class Api {
     return Map<String, dynamic>.from(u as Map);
   }
 
+  /// Join the society: `resident_type` is owner, tenant or family; the committee approves before sign-in works.
+  /// `201 {message, email_verification: sent | unavailable}`; 400 for missing fields, 409 if the email is taken.
+  Future<Map<String, dynamic>> register({
+    required String name,
+    required String email,
+    required String flat,
+    required String residentType,
+    required String password,
+    String phone = '',
+    bool consent = false,
+  }) async =>
+      Map<String, dynamic>.from(await post('/api/register', {
+        'name': name,
+        'email': email,
+        'phone': phone,
+        'flat': flat,
+        'resident_type': residentType,
+        'password': password,
+        'consent': consent,
+      }) as Map);
+
+  /// Flats a tenant or family member can join (flats with an approved owner): `{flats: [...]}`. Codes only, never names.
+  Future<List<String>> registerFlats() async {
+    final r = await get('/api/register/flats');
+    final list = r is Map ? r['flats'] : r;
+    return list is List ? [for (final f in list) if (f != null && '$f'.isNotEmpty) '$f'] : <String>[];
+  }
+
   Future<Map<String, dynamic>> me() async =>
       Map<String, dynamic>.from(await get('/api/me') as Map);
 
@@ -133,7 +170,8 @@ class Api {
   Future<void> addComment(int id, String body) =>
       post('/api/requests/$id/comments', {'body': body});
 
-  // ---- committee: assignment (vendor or society staff; either lets the request move forward)
+  // ---- committee: assignment. A request gets a service provider (vendor) and, separately, a society staff member
+  // who owns it; either one lets the request move forward. Staff follow the department rule (see staffDept).
   Future<List<dynamic>> vendors() async => await get('/api/vendors') as List<dynamic>;
 
   Future<List<dynamic>> staff() async => await get('/api/admin/staff') as List<dynamic>;
@@ -147,7 +185,8 @@ class Api {
       post('/api/requests/$id/status', {'status': status});
 
   /// Multipart, because the web form also sends an optional photo.
-  Future<int> createRequest({
+  /// `duplicate` is true when the same flat already has this request open (no new request was made).
+  Future<Created> createRequest({
     required String category,
     required String title,
     String description = '',
@@ -171,8 +210,7 @@ class Api {
           filename: name, contentType: type));
     }
     final res = await _net(() async => http.Response.fromStream(await _client.send(req)));
-    final body = _decode(res);
-    return (body as Map)['id'] as int;
+    return parseCreated(_decode(res));
   }
 
   // ---- community
@@ -182,10 +220,9 @@ class Api {
   Future<List<dynamic>> emergencies() async =>
       await get('/api/emergencies') as List<dynamic>;
 
-  Future<int> raiseEmergency(String type, String note) async {
-    final r = await post('/api/emergencies', {'type': type, 'note': note});
-    return (r as Map)['id'] as int;
-  }
+  /// `duplicate` is true when the same flat raised the same emergency a moment ago (no second round of alerts).
+  Future<Created> raiseEmergency(String type, String note) async =>
+      parseCreated(await post('/api/emergencies', {'type': type, 'note': note}));
 
   Future<List<dynamic>> notifications() async =>
       await get('/api/notifications') as List<dynamic>;
@@ -258,7 +295,8 @@ class Api {
   Future<int> reportMissedPickup(String kind, {String note = ''}) async =>
       (_map(await post('/api/waste/missed', {'kind': kind, 'note': note})))['id'] as int;
 
-  // ---- community card and wallet (docs/card-wallet-api.md). Money is per flat; payment is cash, upi, wallet or account.
+  // ---- community card and wallet (docs/card-wallet-api.md). Money is per flat; payment is cash, upi or wallet
+  // (credit on the maintenance account was removed on 2026-12-05).
   static String _seg(String s) => Uri.encodeComponent(s);
   static List<Map<String, int>> _lines(Map<int, int> qty) => [for (final e in qty.entries) if (e.value > 0) {'id': e.key, 'qty': e.value}];
 

@@ -8,13 +8,14 @@ import 'gate_desk.dart';
 import 'inventory.dart';
 import 'my_card.dart';
 import 'gate_pass.dart';
+import 'wallet.dart';
 import 'waste.dart';
 
 typedef ServiceEntry = ({String title, String sub, IconData icon, Widget Function() page});
 
 /// "More": extras beyond the required processes, by role (same rules as the API). Residents and the committee
 /// get amenities, dues and waste; the committee and staff get inventory; staff get waste logs; residents get gate passes
-/// and My card (the flat's wallet, freeze a lost card).
+/// My wallet (the flat's balance and history) and My card (freeze a lost card).
 List<ServiceEntry> serviceEntries(String role) => [
       if (role == 'resident' || role == 'admin')
         (title: 'Amenities', sub: 'Book the clubhouse, gym and other spaces', icon: Icons.event_available_outlined, page: () => const AmenitiesScreen()),
@@ -29,7 +30,9 @@ List<ServiceEntry> serviceEntries(String role) => [
       if (role == 'resident')
         (title: 'Gate pass', sub: 'Visitor passes with a QR or code', icon: Icons.qr_code_2_outlined, page: () => const GatePassScreen()),
       if (role == 'resident')
-        (title: 'My card', sub: 'Wallet balance and history, freeze a lost card', icon: Icons.account_balance_wallet_outlined, page: () => const MyCardScreen()),
+        (title: 'My wallet', sub: "Your flat's balance and history", icon: Icons.account_balance_wallet_outlined, page: () => const WalletScreen()),
+      if (role == 'resident')
+        (title: 'My card', sub: 'Community card, freeze a lost card', icon: Icons.account_balance_wallet_outlined, page: () => const MyCardScreen()),
     ];
 
 class ServicesScreen extends StatelessWidget {
