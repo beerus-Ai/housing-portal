@@ -1,8 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../api.dart';
 import '../app_state.dart';
 import '../theme.dart';
+import 'request_detail.dart';
+
+/// What the resident is told after sending. A duplicate (same flat, same request still open) creates nothing new.
+String requestSentMessage(Created c) => c.duplicate
+    ? 'Already reported: #${c.id} is open from your flat. No duplicate was created.'
+    : 'Request #${c.id} sent to the committee';
 
 class NewRequestScreen extends StatefulWidget {
   const NewRequestScreen({super.key, this.category});
@@ -31,7 +38,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     setState(() => _busy = true);
     try {
       final bytes = _photo == null ? null : await _photo!.readAsBytes();
-      final id = await app.run((a) => a.createRequest(
+      final created = await app.run((a) => a.createRequest(
             category: _category!,
             title: _title.text.trim(),
             description: _description.text.trim(),
@@ -39,8 +46,13 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
             photoName: _photo?.name,
           ));
       if (!mounted) return;
-      toast(context, 'Request #$id sent to the committee');
-      Navigator.pop(context, id);
+      toast(context, requestSentMessage(created));
+      if (created.duplicate) {
+        // Open the request that is already in progress instead of a new one.
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => RequestDetailScreen(id: created.id)));
+      } else {
+        Navigator.pop(context, created.id);
+      }
     } catch (e) {
       if (mounted) toast(context, '$e', error: true);
     } finally {

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../app_state.dart';
 import '../theme.dart';
 
@@ -12,6 +13,11 @@ const emergencyTypes = <(String, String, IconData)>[
   ('violence', 'Violence', Icons.front_hand_outlined),
   ('other', 'Other', Icons.warning_amber_outlined),
 ];
+
+/// What the resident is told after the alert. A duplicate (same flat, same emergency a moment ago) sends no second alert.
+String emergencySentMessage(Created c) => c.duplicate
+    ? 'Already alerted: this emergency was reported from your flat a moment ago. The committee is on it.'
+    : 'Alert sent. The committee and security have been notified.';
 
 /// Raises an emergency: the committee is alerted at once (and by email, via the n8n email desk).
 class EmergencyScreen extends StatefulWidget {
@@ -32,9 +38,9 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     }
     setState(() => _busy = true);
     try {
-      await app.run((a) => a.raiseEmergency(_type!, _note.text.trim()));
+      final created = await app.run((a) => a.raiseEmergency(_type!, _note.text.trim()));
       if (!mounted) return;
-      toast(context, 'Alert sent. The committee and security have been notified.');
+      toast(context, emergencySentMessage(created));
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) toast(context, '$e', error: true);
