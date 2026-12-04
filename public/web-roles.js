@@ -397,7 +397,7 @@
   // Balance, freeze toggle (with an in-page confirm) and history for the signed-in card holder.
   const walletBlock = (card, wallet) => {
     const hasCard = !!(card && card.cards && card.cards.length), frozen = !!(card && card.frozen);
-    const bal = wallet ? `<div class="form-card col wl-bal ${frozen ? 'frozen' : ''}"><span class="muted sm">${ic('wallet')} Wallet for flat ${esc(wallet.flat)}</span><b class="wl-big">${esc(rupees(wallet.balance))}</b><span class="muted sm">Deposit cash or UPI at the wallet desk; it shows here once recorded. Pay with your card at the tuck shop and the laundry counter.</span></div>` : '';
+    const bal = wallet ? `<div class="form-card col wl-bal ${frozen ? 'frozen' : ''}"><span class="muted sm">${ic('wallet')} Your wallet</span><b class="wl-big">${esc(rupees(wallet.balance))}</b><span class="muted sm">Deposit cash or UPI at the wallet desk; it shows here once recorded. Pay with your card at the tuck shop and the laundry counter.</span></div>` : '';
     const ask = R.freezeAsk;
     const freeze = !hasCard ? '' : `<div class="form-card col wl-freeze ${frozen ? 'frozen' : ''}" aria-live="polite">${frozen
       ? `<b>${ic('snowflake')} Your card is frozen</b><span class="muted sm">It is refused at the gate, the shop, the laundry, the parcel desk and events until you unfreeze it.</span>`

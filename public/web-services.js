@@ -6,10 +6,11 @@
   const { S, PAGES, ACT, page, render, isAdmin } = W;
   const V = RAPI.svc;
   const $ = (s, r = document) => r.querySelector(s);
-  // counter/who/cpay/cerr: shop counter. lc/lw/lpay/lerr: laundry counter. wflat/wtap/wsel: committee Wallets.
+  // counter/who/cpay/cerr: shop counter. lc/lw/lpay/lerr: laundry counter. wq/wtop/wtap/wsel: committee Wallets (search,
+  // person whose top-up form is open, last tapped card, person whose history is shown).
   // pc: parcel collect by card. evOpen/evRes/evFocus: event check-in by card (docs/card-wallet-api.md).
   const X = { cart: {}, wash: {}, err: '', itemEdit: null, ful: 'delivery', pay: 'cash', counter: {}, who: null, cpay: 'cash', cerr: null,
-    lc: {}, lw: null, lpay: 'cash', lerr: null, wflat: '', wtap: null, wsel: null, pc: null, evOpen: null, evRes: null, evFocus: false };
+    lc: {}, lw: null, lpay: 'cash', lerr: null, wq: '', wtop: null, wtap: null, wsel: null, pc: null, evOpen: null, evRes: null, evFocus: false };
   const role = () => (S.me ? S.me.role : '');
   const isRes = () => role() === 'resident';
   const isShop = () => role() === 'shop', isLaundry = () => role() === 'laundry';
@@ -18,7 +19,7 @@
   // Card boxes (data-cardbox) take the Windows card reader's typing: never redraw under them. Same for a counter
   // sale in progress and a half-filled top-up.
   const inCardBox = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('[data-cardbox]')); };
-  const topupBusy = () => { const a = document.activeElement, amt = $('#svta'); return !!X.wflat || !!(amt && amt.value) || !!(a && a.closest && a.closest('.wl-topup')); };
+  const topupBusy = () => { const a = document.activeElement, amt = $('#svta'); return X.wtop != null || !!(amt && amt.value) || !!(a && a.closest && a.closest('.wl-topup, #svwq')); };
   W.noRedraw = (prev => () => (prev && prev()) || inCardBox() || (S.page === 'lcounter' && (X.lw != null || Object.keys(X.lc).length > 0)) || (['wallets', 'walletdesk'].includes(S.page) && topupBusy()))(W.noRedraw);
   const focusBox = sel => { const b = $(sel); if (b) b.focus({ preventScroll: true }); };
   // A card box: a form with one input, submitted with Enter (a USB reader or the Windows card reader types the number + Enter).
@@ -27,7 +28,7 @@
   const cardErr = e => !e ? '' : `<div class="nfc-res bad wl-cerr" role="alert">${ic(/frozen/i.test(e.msg) ? 'snowflake' : 'x-circle')}<b>${esc(e.msg)}</b>${e.serial ? `<span class="muted">Card ${esc(e.serial)}</span>` : ''}</div>`;
   const cardFail = (x, serial) => ({ msg: x.message, serial, status: x.status });
   // Payment choice at a counter. Wallet is off (with the reason) when the balance does not cover the total.
-  // Credit (the maintenance account) is no longer a payment (2026-12-05): cash, UPI or the flat's prepaid wallet.
+  // Credit (the maintenance account) is no longer a payment (2026-12-05): cash, UPI or the card holder's own prepaid wallet.
   const PAY_BTNS = [['cash', 'Cash', 'money'], ['upi', 'UPI', 'qr-code'], ['wallet', 'Wallet', 'wallet']];
   const PAY_WORD = { cash: 'in cash', upi: 'by UPI', wallet: 'from the wallet' };
   const walletShort = (bal, total) => bal == null || Number(bal) < total;
@@ -56,9 +57,9 @@
   const PAY_LABEL = { cash: 'Cash', upi: 'UPI', wallet: 'Wallet', account: 'On account' };
   const payTag = o => { const st = o.payment_status; const [cls, t] = st === 'paid' ? ['tag-outline', `${PAY_LABEL[o.payment]} · paid`] : st === 'on_account' ? ['tag-accent-2', 'On account · in dues'] : ['tag-neutral', `${PAY_LABEL[o.payment] || 'Cash'} on ${o.fulfilment === 'pickup' ? 'pick-up' : 'delivery'}`]; return `<span class="tag ${cls}">${esc(t)}</span>`; };
   const fulTag = o => o.fulfilment ? `<span class="tag tag-outline">${ic(o.fulfilment === 'pickup' ? 'storefront' : o.fulfilment === 'counter' ? 'identification-card' : 'house')} ${o.fulfilment === 'pickup' ? 'Pick-up' : o.fulfilment === 'counter' ? 'At the counter (card)' : 'To the door'}</span>` : '';
-  // Delivery or pick-up and the payment method: cash or UPI on handover, or the flat's prepaid wallet (paid at once).
+  // Delivery or pick-up and the payment method: cash or UPI on handover, or the buyer's own prepaid wallet (paid at once).
   const checkout = (wallet, kind, total) => `<fieldset class="sv-choice"><legend>${kind === 'shop' ? 'How do you want it?' : 'Pickup and return'}</legend>${kind === 'shop' ? ['delivery', 'pickup'].map(v => `<label class="sv-opt ${X.ful === v ? 'on' : ''}"><input type="radio" name="fulfilment" value="${v}" ${X.ful === v ? 'checked' : ''} data-svful>${ic(v === 'pickup' ? 'storefront' : 'house')}<span><b>${v === 'pickup' ? 'Pick up at the shop' : 'Deliver to my door'}</b><span class="muted sm">${v === 'pickup' ? 'Collect it when it is ready' : 'Flat ' + esc(S.me.flat || '')}</span></span></label>`).join('') : '<p class="muted sm" style="margin:0">Collected from and returned to your door.</p>'}</fieldset>
-    <fieldset class="sv-choice"><legend>How will you pay?</legend>${['cash', 'upi', 'wallet'].map(v => { const bal = wallet ? Number(wallet.balance) : null, off = v === 'wallet' && (bal == null || bal < total); return `<label class="sv-opt ${X.pay === v && !off ? 'on' : ''} ${off ? 'off' : ''}"><input type="radio" name="payment" value="${v}" ${X.pay === v && !off ? 'checked' : ''} ${off ? 'disabled' : ''} data-svpay>${ic(v === 'cash' ? 'money' : v === 'upi' ? 'qr-code' : 'wallet')}<span><b>${v === 'cash' ? 'Cash' : v === 'upi' ? 'UPI' : 'Pay from my wallet'}</b><span class="muted sm">${v === 'wallet' ? (bal == null ? 'No wallet for your flat yet' : off ? `Balance ${rupees(bal)} is less than the total. Deposit cash or UPI at the wallet desk.` : `Paid at once · balance ${rupees(bal)}`) : `Pay when you ${kind === 'shop' && X.ful === 'pickup' ? 'collect' : 'receive'} it`}</span></span></label>`; }).join('')}</fieldset>`;
+    <fieldset class="sv-choice"><legend>How will you pay?</legend>${['cash', 'upi', 'wallet'].map(v => { const bal = wallet ? Number(wallet.balance) : null, off = v === 'wallet' && (bal == null || bal < total); return `<label class="sv-opt ${X.pay === v && !off ? 'on' : ''} ${off ? 'off' : ''}"><input type="radio" name="payment" value="${v}" ${X.pay === v && !off ? 'checked' : ''} ${off ? 'disabled' : ''} data-svpay>${ic(v === 'cash' ? 'money' : v === 'upi' ? 'qr-code' : 'wallet')}<span><b>${v === 'cash' ? 'Cash' : v === 'upi' ? 'UPI' : `Pay from my wallet${bal == null ? '' : ` (${rupees(bal)})`}`}</b><span class="muted sm">${v === 'wallet' ? (bal == null ? 'No wallet yet' : off ? `Balance ${rupees(bal)} is less than the total. Deposit cash or UPI at the wallet desk.` : `Paid at once · balance ${rupees(bal)}`) : `Pay when you ${kind === 'shop' && X.ful === 'pickup' ? 'collect' : 'receive'} it`}</span></span></label>`; }).join('')}</fieldset>`;
   const lines = o => (o.lines || []).map(l => `${l.qty} × ${esc(l.name || l.item)}`).join(', ');
   const steps = cur => { const n = LAUNDRY_STEPS.findIndex(s => s[0] === cur); return `<span class="sv-steps" aria-label="Stage: ${esc(cap(cur))}">${LAUNDRY_STEPS.map(([k, l], i) => `<span class="sv-step ${i <= n ? 'on' : ''}"><i></i>${esc(l)}</span>`).join('')}</span>`; };
 
@@ -425,64 +426,89 @@
 
   // =====================================================================
   // Wallets (committee) and Wallet desk (a non-resident account the head or sysadmin assigned, users.wallet_desk):
-  // prepaid balance per flat, deposits of cash or UPI handed over in person, history per flat. Only the committee page
-  // has the governance "Wallet desk" section to assign people. Resident "My wallet": balance and history.
+  // one prepaid wallet per person (since 2026-12-05). A searchable table of residents with a Top up button on each row
+  // (inline form: amount, cash or UPI, reference); tapping or typing a card jumps to that person. Clicking a name shows
+  // their history. Only the committee page has the governance "Wallet desk" section. Resident "My wallet": own balance
+  // and history, and for the flat owner the household's balances.
   // =====================================================================
   const deskMode = () => S.page === 'walletdesk';
   const deskRole = u => u.role === 'admin' ? `Committee ${u.position || 'sysadmin'}` : u.role === 'staff' ? `Staff · ${u.department || 'maintenance'}` : cap(u.role);
+  const wq = w => [w.name, w.flat, w.resident_type, ...(w.cards || [])].join(' ').toLowerCase();
+  const wMatch = (w, qv) => !qv || wq(w).includes(qv.trim().toLowerCase());
   const walletsPage = async desk => {
     const gov = !desk && W.isGov();
     const [ws, hist, people] = await Promise.all([desk ? HP.api('GET', '/api/wallet-desk/wallets') : HP.api('GET', '/api/admin/wallets'),
-      X.wsel ? (desk ? HP.api('GET', `/api/wallet-desk/wallets/${encodeURIComponent(X.wsel)}`) : HP.api('GET', `/api/admin/wallets/${encodeURIComponent(X.wsel)}`)).catch(x => ({ error: x.message })) : null,
+      X.wsel ? HP.api('GET', `/api/${desk ? 'wallet-desk' : 'admin'}/wallets/user/${Number(X.wsel)}`).catch(x => ({ error: x.message })) : null,
       gov ? HP.api('GET', '/api/admin/wallet-desk').catch(() => null) : null]);
+    if (X.wtop != null && !ws.some(w => w.user_id === X.wtop)) X.wtop = null;
     const sum = ws.reduce((t, w) => t + (Number(w.balance) || 0), 0);
-    const rows = ws.map(w => `<tr class="${X.wsel === w.flat ? 'wl-on' : ''}"><td><button type="button" class="link-btn" data-act="svwalflat" data-flat="${esc(w.flat)}" aria-label="History of flat ${esc(w.flat)}">Flat ${esc(w.flat)}</button></td><td class="wl-num">${esc(rupees(w.balance))}</td><td class="muted sm">${w.last_at ? esc(stamp(w.last_at)) : 'No activity yet'}</td></tr>`);
-    const histPanel = !X.wsel ? '' : `<section class="form-card col wl-hist" aria-label="Wallet of flat ${esc(X.wsel)}"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Flat ${esc(X.wsel)}</h2>${hist && !hist.error ? `<b class="wl-big">${esc(rupees(hist.balance))}</b>` : ''}<button type="button" class="btn btn-ghost" data-act="svwalclose">${ic('x')}Close</button></div>
-      ${hist && hist.error ? `<p class="err" role="alert">${esc(hist.error)}</p>` : W.walletHistory(hist && hist.tx, 'No wallet activity for this flat yet.')}</section>`;
+    const topForm = w => `<tr class="wl-form-row wl-topup"><td colspan="7"><form id="svtopup" class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end" data-id="${esc(w.user_id)}" aria-label="Top up ${esc(w.name)}'s wallet">
+        <span class="col" style="gap:0;min-width:160px"><b>Top up ${esc(w.name)}</b><span class="muted sm">Flat ${esc(w.flat)} · now ${esc(rupees(w.balance))}</span></span>
+        ${field('svta', 'Amount (₹)', '<input class="input" id="svta" name="amount" type="number" min="1" max="50000" step="0.01" required inputmode="decimal" style="width:130px">')}
+        ${field('svtm', 'Method', '<select class="input" id="svtm" name="method"><option value="cash">Cash</option><option value="upi">UPI</option></select>')}
+        ${field('svtr', 'Reference (optional)', '<input class="input" id="svtr" name="reference" maxlength="80" placeholder="UPI id or receipt no.">')}
+        <button class="btn btn-primary">${ic('wallet')}Add to wallet</button><button type="button" class="btn btn-ghost" data-act="svwaltopx">Cancel</button>
+        <p class="err" id="svterr" role="alert" style="flex-basis:100%;margin:0"></p></form></td></tr>`;
+    const rows = ws.map(w => `<tr class="${X.wsel === w.user_id ? 'wl-on' : ''}" data-wq="${esc(wq(w))}" ${wMatch(w, X.wq) ? '' : 'hidden'}>
+        <td><button type="button" class="link-btn" data-act="svwalsel" data-id="${esc(w.user_id)}" aria-label="Wallet history of ${esc(w.name)}">${esc(w.name)}</button></td>
+        <td>${esc(w.flat)}</td><td class="muted sm">${esc(cap(w.resident_type || 'resident'))}</td>
+        <td class="sm">${(w.cards || []).length ? w.cards.map(c => `<code>${esc(c)}</code>`).join(' ') : '<span class="muted">No card</span>'}</td>
+        <td class="wl-num">${esc(rupees(w.balance))}</td><td class="muted sm">${w.last_at ? esc(stamp(w.last_at)) : 'No activity yet'}</td>
+        <td><button type="button" class="btn btn-secondary" data-act="svwaltop" data-id="${esc(w.user_id)}" aria-label="Top up ${esc(w.name)}'s wallet" ${X.wtop === w.user_id ? 'aria-expanded="true"' : ''}>${ic('plus-circle')}Top up</button></td></tr>${X.wtop === w.user_id ? topForm(w) : ''}`);
+    const histPanel = !X.wsel ? '' : `<section class="form-card col wl-hist" aria-label="Wallet history"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">${hist && !hist.error ? `${esc(hist.name)} <span class="muted sm">flat ${esc(hist.flat)}</span>` : 'Wallet'}</h2>${hist && !hist.error ? `<b class="wl-big">${esc(rupees(hist.balance))}</b>` : ''}<button type="button" class="btn btn-ghost" data-act="svwalclose">${ic('x')}Close</button></div>
+      ${hist && hist.error ? `<p class="err" role="alert">${esc(hist.error)}</p>` : W.walletHistory(hist && hist.tx, 'No wallet activity for this person yet.')}</section>`;
     const tap = X.wtap;
-    const topup = `<section class="form-card col wl-topup"><h2 style="margin:0">${ic('plus-circle')} Record a top-up</h2>
-      <p class="muted sm" style="margin:0">${desk ? 'Cash or UPI a resident hands you in person. The flat is told at once.' : 'Cash or UPI handed over in person, to the committee or the wallet desk. The flat is told at once.'}</p>
-      <form id="svtopup" class="col" style="gap:var(--space-2)">${field('svtf', 'Flat', `<select class="input" id="svtf" name="flat" required><option value="">Choose a flat</option>${ws.map(w => `<option value="${esc(w.flat)}" ${X.wflat === w.flat ? 'selected' : ''}>Flat ${esc(w.flat)} · ${esc(rupees(w.balance))}</option>`).join('')}</select>`)}</form>
-      <div class="col wl-tap"><span class="muted sm">or tap the resident's card</span>${cardBox('svwtap', 'svwts', "Tap the resident's card to fill the flat")}
+    const finder = `<section class="form-card col"><h2 style="margin:0">${ic('identification-card')} Find a person</h2>
+      <p class="muted sm" style="margin:0">${desk ? 'Cash or UPI a resident hands you in person goes into their own wallet. They are told at once.' : 'Every resident has their own wallet on their own card. Record cash or UPI handed over in person; the person is told at once.'}</p>
+      <div class="col wl-tap"><span class="muted sm">Tap or type the resident's card</span>${cardBox('svwtap', 'svwts', "Tap the resident's card to open their top-up")}
         <p class="sm wl-tapres" id="svwtapres" role="status">${tap ? (tap.err ? `<span class="err">${esc(tap.err.msg)}</span>` : `${ic('check-circle')} Card of <b>${esc(tap.name)}</b>, flat ${esc(tap.flat)}`) : ''}</p></div>
-      <div class="two">${field('svta', 'Amount (₹)', '<input class="input" id="svta" name="amount" form="svtopup" type="number" min="1" max="50000" step="0.01" required inputmode="decimal">', '1 to 50,000')}${field('svtm', 'Method', '<select class="input" id="svtm" name="method" form="svtopup"><option value="cash">Cash</option><option value="upi">UPI</option></select>')}</div>
-      ${field('svtr', 'Reference (optional)', '<input class="input" id="svtr" name="reference" form="svtopup" maxlength="80" placeholder="UPI transaction id or receipt number">')}
-      <p class="err" id="svterr" role="alert"></p><div class="row"><button class="btn btn-primary btn-lg" form="svtopup">${ic('wallet')}Add to wallet</button></div></section>`;
+      <div class="field"><label for="svwq">Search by name, flat or card</label><input class="input" id="svwq" type="search" maxlength="60" autocomplete="off" placeholder="e.g. Asha or A-101" value="${esc(X.wq)}"></div></section>`;
     const onDuty = (people || []).filter(u => u.wallet_desk), others = (people || []).filter(u => !u.wallet_desk);
     const deskSec = !people ? '' : `<section class="form-card col wl-desk" aria-label="Wallet desk"><h2 style="margin:0">${ic('user-gear')} Wallet desk</h2>
       <p class="muted sm" style="margin:0">People who may record deposits besides the committee: staff, guards, the shop, the laundry or a member. They cannot adjust a wallet.</p>
       ${onDuty.length ? `<div class="col" style="gap:4px">${onDuty.map(u => `<div class="row wl-desk-row" style="gap:8px"><span class="col" style="gap:0;flex:1;min-width:0"><b>${esc(u.name)}</b><span class="muted sm">${esc(deskRole(u))}</span></span><button type="button" class="btn btn-secondary" data-act="svdeskoff" data-id="${esc(u.id)}" aria-label="Remove ${esc(u.name)} from the wallet desk">${ic('x')}Remove</button></div>`).join('')}</div>` : '<p class="muted sm" style="margin:0">Nobody is assigned yet. Only the committee records deposits.</p>'}
       ${others.length ? `<form id="svdesk" class="row" style="gap:8px;flex-wrap:wrap"><label class="sr" for="svdeskp">Account to assign</label><select class="input" id="svdeskp" name="user" required style="flex:1;min-width:200px"><option value="">Choose an account</option>${others.map(u => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(deskRole(u))}</option>`).join('')}</select><button class="btn btn-primary">${ic('plus')}Assign</button></form>` : ''}</section>`;
-    page(`<div class="rl">${desk ? head('Wallet desk', `Record cash or UPI that residents hand over in person. ${ws.length} flat${ws.length === 1 ? '' : 's'}.`) : head('Wallets', `Prepaid community card wallets: ${ws.length} flat${ws.length === 1 ? '' : 's'}, ${rupees(sum)} held in total.`)}
-      <div class="split-eq wl-grid" style="align-items:start"><div class="col" style="gap:var(--space-3)">${topup}${deskSec}</div><div class="col" style="gap:var(--space-3)">${histPanel}
-        <section class="col" style="gap:var(--space-2)"><h2>Balances</h2>${`<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Flat</th><th scope="col">Balance</th><th scope="col">Last activity</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="3" class="muted">No flats with approved residents yet.</td></tr>'}</tbody></table></div>`}</section></div></div></div>`);
-    if (!X.wflat) focusBox('#svwts');
+    const n = ws.length, people_ = `${n} ${n === 1 ? 'person' : 'people'}`;
+    page(`<div class="rl">${desk ? head('Wallet desk', `Record cash or UPI that residents hand over in person. ${people_}, ${rupees(sum)} held in total.`) : head('Wallets', `Prepaid community card wallets, one per person: ${people_}, ${rupees(sum)} held in total.`)}
+      <div class="split-eq wl-grid" style="align-items:start"><div class="col" style="gap:var(--space-3)">${finder}${deskSec}</div><div class="col" style="gap:var(--space-3)">${histPanel || `<section class="form-card col"><span class="muted sm">${ic('wallet')} Total held</span><b class="wl-big">${esc(rupees(sum))}</b><span class="muted sm">Click a name to see that person's history.</span></section>`}</div></div>
+      <section class="col" style="gap:var(--space-2);margin-top:var(--space-4)"><h2>Residents</h2><div class="table-wrap"><table class="table wl-people"><thead><tr><th scope="col">Name</th><th scope="col">Flat</th><th scope="col">Type</th><th scope="col">Card</th><th scope="col">Balance</th><th scope="col">Last activity</th><th scope="col"><span class="sr">Top up</span></th></tr></thead>
+        <tbody>${rows.join('') || '<tr><td colspan="7" class="muted">No approved residents yet.</td></tr>'}</tbody></table></div><p class="muted sm" id="svwqnone" ${!n || ws.some(w => wMatch(w, X.wq)) ? 'hidden' : ''}>Nobody matches that search.</p></section></div>`);
+    if (X.wtop != null) focusBox('#svta'); else if (!X.wq) focusBox('#svwts');
   };
   PAGES.wallets = () => walletsPage(false);
   PAGES.walletdesk = () => walletsPage(true);
   ACT.svdeskoff = async el => { try { await HP.api('PUT', `/api/admin/users/${Number(el.dataset.id)}/wallet-desk`, { on: false }); toast('Removed from the wallet desk'); } catch (x) { toast(x.message, 'error'); } render(); };
+  const household = w => !(w.household || []).length ? '' : `<section class="form-card col" aria-label="Household wallets"><h2 style="margin:0">${ic('users-three')} Household</h2><span class="muted sm">Everyone in flat ${esc(w.flat)} has their own wallet on their own card.</span>
+      ${w.household.map(m => `<div class="row" style="gap:8px"><span class="col" style="gap:0;flex:1;min-width:0"><b>${esc(m.name)}${m.user_id === w.user_id ? ' (you)' : ''}</b><span class="muted sm">${esc(cap(m.resident_type || 'resident'))}</span></span><b class="wl-num">${esc(rupees(m.balance))}</b></div>`).join('')}</section>`;
   PAGES.mywallet = async () => {
     const w = await HP.api('GET', '/api/wallet');
-    page(`<div class="rl">${head('My wallet', `Prepaid wallet for flat ${w.flat}, shared by everyone in your flat.`)}
-      <div class="split-eq wl-grid" style="align-items:start"><div class="form-card col wl-bal"><span class="muted sm">${ic('wallet')} Balance · flat ${esc(w.flat)}</span><b class="wl-big">${esc(rupees(w.balance))}</b>
+    page(`<div class="rl">${head('My wallet', 'Your own prepaid wallet, on your own community card.')}
+      <div class="split-eq wl-grid" style="align-items:start"><div class="col" style="gap:var(--space-3)"><div class="form-card col wl-bal"><span class="muted sm">${ic('wallet')} Your balance</span><b class="wl-big">${esc(rupees(w.balance))}</b>
         <span class="sm"><b>Deposit cash or UPI at the wallet desk; it shows here once recorded.</b></span>
-        <span class="muted sm">Pay from the wallet at the tuck shop and the laundry, online or with your community card at the counter. Cancelled orders are refunded here.</span></div>
+        <span class="muted sm">Pay from your wallet at the tuck shop and the laundry, online or with your community card at the counter. Cancelled orders are refunded here.</span></div>${household(w)}</div>
         <section class="col" style="gap:var(--space-2)"><h2>History</h2>${W.walletHistory(w.tx, 'No wallet activity yet. Your first deposit will show here once it is recorded.')}</section></div></div>`);
   };
-  ACT.svwalflat = el => { X.wsel = el.dataset.flat; render(); };
+  ACT.svwalsel = el => { const id = Number(el.dataset.id); X.wsel = X.wsel === id ? null : id; render(); };
   ACT.svwalclose = () => { X.wsel = null; render(); };
-  // Tapping a card fills the flat in place (no redraw, so a typed amount stays) and moves on to the amount.
+  ACT.svwaltop = el => { const id = Number(el.dataset.id); X.wtop = X.wtop === id ? null : id; X.wsel = id; render(); };
+  ACT.svwaltopx = () => { X.wtop = null; render(); };
+  // Search filters the rows in place (no redraw, so the box keeps focus).
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'svwq') return;
+    X.wq = e.target.value; let any = false;
+    for (const tr of document.querySelectorAll('tr[data-wq]')) { const ok = !X.wq.trim() || tr.dataset.wq.includes(X.wq.trim().toLowerCase()); tr.hidden = !ok; any = any || ok; }
+    const none = $('#svwqnone'); if (none) none.hidden = any || !document.querySelector('tr[data-wq]');
+  });
+  // Tapping a card jumps to that person: their row's top-up form opens, with their history beside it.
   const walletTap = async serial => {
     if (!serial) return;
-    const out = $('#svwtapres'), sel = $('#svtf');
+    const out = $('#svwtapres');
     try {
       const r = deskMode() ? await HP.api('POST', '/api/wallet-desk/lookup', { serial }) : await HP.api('POST', '/api/card/lookup', { serial });
       if ((r.role && r.role !== 'resident') || !r.flat) throw Object.assign(new Error(`This card belongs to ${r.name}, who is not a resident with a flat.`), { status: 400 });
-      if (sel && ![...sel.options].some(o => o.value === r.flat)) throw new Error(`Flat ${r.flat} has no approved resident yet.`);
-      X.wtap = { name: r.name, flat: r.flat }; X.wflat = r.flat;
-      if (sel) sel.value = r.flat;
-      if (out) out.innerHTML = `${ic('check-circle')} Card of <b>${esc(r.name)}</b>, flat ${esc(r.flat)}${r.wallet ? ` · balance ${esc(rupees(r.wallet.balance))}` : ''}`;
-      focusBox('#svta');
+      const uid = r.user_id ?? r.id;
+      X.wtap = { name: r.name, flat: r.flat }; X.wtop = uid; X.wsel = uid; X.wq = '';
+      render();
     } catch (x) {
       X.wtap = { err: cardFail(x, serial) };
       if (out) out.innerHTML = `<span class="err">${esc(x.message)}</span>`;
@@ -502,10 +528,10 @@
     svtopup: async f => {
       const ferr = $('#svterr'); if (ferr) ferr.textContent = '';
       try {
-        const body = { flat: f.flat.value, amount: Number(f.amount.value), method: f.method.value, reference: f.reference.value.trim() || undefined };
+        const body = { user_id: Number(f.dataset.id), amount: Number(f.amount.value), method: f.method.value, reference: f.reference.value.trim() || undefined };
         const r = deskMode() ? await HP.api('POST', '/api/wallet-desk/topup', body) : await HP.api('POST', '/api/admin/wallet/topup', body);
-        toast(`${rupees(f.amount.value)} added to flat ${r.flat}. Balance ${rupees(r.balance)}.`);
-        X.wsel = r.flat; X.wflat = ''; X.wtap = null;
+        toast(`${rupees(f.amount.value)} added to ${r.name}'s wallet. Balance ${rupees(r.balance)}.`);
+        X.wsel = r.user_id; X.wtop = null; X.wtap = null;
       } catch (x) { if (ferr) ferr.textContent = x.message; return false; }
     },
     svdesk: async f => { try { await HP.api('PUT', `/api/admin/users/${Number(f.user.value)}/wallet-desk`, { on: true }); toast('Assigned to the wallet desk. They can record deposits now.'); } catch (x) { toast(x.message, 'error'); return false; } },
@@ -521,7 +547,6 @@
   document.addEventListener('change', e => {
     if (e.target.matches('[data-svful]')) { X.ful = e.target.value; render(); }
     if (e.target.matches('[data-svpay]')) { X.pay = e.target.value; render(); }
-    if (e.target.id === 'svtf') { X.wflat = e.target.value; X.wtap = null; const o = $('#svwtapres'); if (o) o.textContent = ''; } // no redraw: keep the typed amount
   });
   document.addEventListener('submit', async e => {
     const fn = forms[e.target.id]; if (!fn) return;

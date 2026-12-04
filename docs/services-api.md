@@ -1,6 +1,6 @@
 # Resident services API
 
-Tuck shop, laundry, parcel desk and community events (`services.js`, 2026-11-25). Node and web only. All routes need a session. Every change is audited. Payment is cash or UPI on delivery, or the flat's prepaid wallet (`docs/card-wallet-api.md`); the payment gateway is planned. Buying on credit (`payment: 'account'`, a bill on the maintenance dues) was removed on 2026-12-05: it now gets `400 {"error":"Choose cash, UPI or wallet"}`. Older account orders keep their bill and `payment_status` for history.
+Tuck shop, laundry, parcel desk and community events (`services.js`, 2026-11-25). Node and web only. All routes need a session. Every change is audited. Payment is cash or UPI on delivery, or the buyer's own prepaid wallet (one per person since 2026-12-05, `docs/card-wallet-api.md`); the payment gateway is planned. Buying on credit (`payment: 'account'`, a bill on the maintenance dues) was removed on 2026-12-05: it now gets `400 {"error":"Choose cash, UPI or wallet"}`. Older account orders keep their bill and `payment_status` for history.
 
 The **tuck shop owner** (account role `shop`) runs the shop and the **laundry service** (role `laundry`) runs laundry: new orders go to them. The committee sees every order's state but cannot change it. Both provider roles are limited to their own routes. Product photos: `public/img/shop/` (Wikimedia Commons, see `CREDITS.md` there).
 

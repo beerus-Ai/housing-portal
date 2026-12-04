@@ -167,21 +167,22 @@ window.API = (() => {
       block: cid => call('POST', `/api/chat/${id(cid)}/block`), // resident in a direct conversation: -> { ok, blocked: true }; 409 already blocked
       unblock: cid => call('POST', `/api/chat/${id(cid)}/unblock`), // -> { ok, blocked: false }
     },
-    // Community card wallet (docs/card-wallet-api.md): prepaid ledger per flat, frozen cards, one lookup for every counter. Amounts are rupees.
+    // Community card wallet (docs/card-wallet-api.md): prepaid ledger per PERSON (since 2026-12-05; each resident's own card and
+    // wallet), frozen cards, one lookup for every counter. Amounts are rupees. The per-flat routes /wallets/:flat answer 410.
     wallet: {
-      mine: () => call('GET', '/api/wallet'), // resident with a flat: { flat, balance, tx: [{ id, amount (+in, -out), kind: 'topup'|'shop'|'laundry'|'refund'|'adjust', method: 'cash'|'upi'|null, note, created_at }] } (last 50, newest first)
-      all: () => call('GET', '/api/admin/wallets'), // committee: [{ flat, balance, last_at }] every flat with an approved resident (balance 0 if none)
-      flat: f => call('GET', `/api/admin/wallets/${id(f)}`), // committee: same shape as mine()
-      topup: body => call('POST', '/api/admin/wallet/topup', body), // committee: { flat? | serial?, amount (1..50000), method: 'cash'|'upi', reference? } -> 201 { flat, balance, tx_id }; 404 unknown card
-      adjust: body => call('POST', '/api/admin/wallet/adjust', body), // head or sysadmin: { flat, amount (±, not 0), note } -> 201 { flat, balance }; 409 if it would go below 0
+      mine: () => call('GET', '/api/wallet'), // resident with a flat: { user_id, name, flat, balance, tx: [{ id, amount (+in, -out), kind: 'topup'|'shop'|'laundry'|'refund'|'adjust', method: 'cash'|'upi'|null, note, created_at }] (last 50, newest first), household?: [{ user_id, name, resident_type, balance }] (flat owner only) }
+      all: () => call('GET', '/api/admin/wallets'), // committee: [{ user_id, name, flat, resident_type, cards: [serial], balance, last_at }] one row per approved resident, sorted by flat then name
+      person: uid => call('GET', `/api/admin/wallets/user/${id(uid)}`), // committee: { user_id, name, flat, resident_type, balance, tx }
+      topup: body => call('POST', '/api/admin/wallet/topup', body), // committee: { user_id? | serial?, amount (1..50000), method: 'cash'|'upi', reference? } -> 201 { user_id, name, flat, balance, tx_id }; 400 flat alone ('Choose the person whose wallet to top up'); 404 unknown card
+      adjust: body => call('POST', '/api/admin/wallet/adjust', body), // head or sysadmin: { user_id, amount (±, not 0), note } -> 201 { user_id, name, flat, balance }; 409 if it would go below 0
       // Wallet desk (2026-12-05, Node only): deposits are cash or UPI handed over in person, recorded by the committee or by a
       // non-resident account the head or sysadmin assigned (users.wallet_desk; GET /api/me has wallet_desk: true). No adjust.
       deskPeople: () => call('GET', '/api/admin/wallet-desk'), // committee: [{ id, name, email, role, position, department, wallet_desk }] approved non-resident accounts, on duty first
       deskAssign: (uid, on) => call('PUT', `/api/admin/users/${id(uid)}/wallet-desk`, { on: !!on }), // head or sysadmin: -> { id, name, …, wallet_desk }; 400 for a resident; audited wallet_desk_assigned/_removed
       deskAll: () => call('GET', '/api/wallet-desk/wallets'), // committee or wallet desk: same as all()
-      deskFlat: f => call('GET', `/api/wallet-desk/wallets/${id(f)}`), // committee or wallet desk: same as flat()
+      deskPerson: uid => call('GET', `/api/wallet-desk/wallets/user/${id(uid)}`), // committee or wallet desk: same as person()
       deskTopup: body => call('POST', '/api/wallet-desk/topup', body), // committee or wallet desk: same body and rules as topup(); audit names the desk person
-      deskLookup: serial => call('POST', '/api/wallet-desk/lookup', { serial }), // committee or wallet desk: { name, flat, wallet: { balance } }; 400 not a resident card, 404 unknown, 403 frozen
+      deskLookup: serial => call('POST', '/api/wallet-desk/lookup', { serial }), // committee or wallet desk: { user_id, name, flat, wallet: { balance } } (the holder's own); 400 not a resident card, 404 unknown, 403 frozen
     },
     card: {
       me: () => call('GET', '/api/me/card'), // { cards: [{ id, serial, frozen, created_at }], frozen, wallet: { balance }|null, money, activity: [{ at, kind (… 'wallet'), icon, text, amount }] }

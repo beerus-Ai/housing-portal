@@ -1,88 +1,126 @@
-// Community card wallet (2026-11-28, contract docs/card-wallet-api.md): a prepaid ledger per flat. Money in is cash or UPI
-// handed over in person to the committee or the wallet desk (2026-12-05) and recorded (no online gateway); money out is
-// tuck shop and laundry. The balance is SUM(amount) and never goes below 0: every debit checks it inside the same
-// transaction. Every change is audited.
+// Community card wallet (2026-11-28, contract docs/card-wallet-api.md): a prepaid ledger per PERSON (since 2026-12-05; it was
+// per flat before). Each resident has their own wallet on their own card. Money in is cash or UPI handed over in person to
+// the committee or the wallet desk and recorded (no online gateway); money out is tuck shop and laundry. The balance is
+// SUM(amount) WHERE user_id and never goes below 0: every debit checks it inside the same transaction. Every change is audited.
 
 const money = v => Math.round(Number(v) * 100) / 100;
 const KINDS = ['topup', 'shop', 'laundry', 'refund', 'adjust'];
 const METHODS = ['cash', 'upi'];
-const shortMsg = b => `Wallet balance is ₹${b}. Top up with the committee or pay another way.`;
+const shortMsg = b => `Wallet balance is ₹${b}. Top up at the wallet desk or pay another way.`;
 
-// Ledger helpers shared with services.js (wallet payments) and nfc.js (card views).
+// Ledger helpers shared with services.js (wallet payments) and nfc.js (card views). Every helper takes the wallet owner's
+// user id; the flat column is kept for reports and is filled from the owner's flat.
 const ledger = ({ q, one, run }) => {
-  const balance = flat => money(one('SELECT COALESCE(SUM(amount),0) AS b FROM wallet_tx WHERE flat=?', flat || '').b);
-  const write = (flat, amount, kind, o = {}) => Number(run('INSERT INTO wallet_tx(flat,amount,kind,method,ref_type,ref_id,note,by_user) VALUES(?,?,?,?,?,?,?,?)',
-    flat, money(amount), kind, o.method || null, o.ref_type || null, o.ref_id ?? null, o.note || null, o.by_user ?? null).lastInsertRowid);
-  // Call inside atomic(): throws { status: 409, message } when the flat cannot pay, so the whole order rolls back.
-  const debit = (flat, amount, kind, o = {}) => {
-    const b = balance(flat);
-    if (b - money(amount) < -1e-9) { const e = new Error(shortMsg(b)); e.status = 409; e.wallet = true; throw e; }
-    return write(flat, -Math.abs(amount), kind, o);
+  const balance = userId => money(one('SELECT COALESCE(SUM(amount),0) AS b FROM wallet_tx WHERE user_id=?', Number(userId) || 0).b);
+  const write = (userId, amount, kind, o = {}) => {
+    const flat = o.flat ?? ((one('SELECT flat FROM users WHERE id=?', userId) || {}).flat || '');
+    return Number(run('INSERT INTO wallet_tx(user_id,flat,amount,kind,method,ref_type,ref_id,note,by_user) VALUES(?,?,?,?,?,?,?,?,?)',
+      userId, flat, money(amount), kind, o.method || null, o.ref_type || null, o.ref_id ?? null, o.note || null, o.by_user ?? null).lastInsertRowid);
   };
-  const history = (flat, n = 50) => q('SELECT id, amount, kind, method, note, created_at FROM wallet_tx WHERE flat=? ORDER BY id DESC LIMIT ?', flat, n);
-  return { balance, write, debit, history };
+  // Call inside atomic(): throws { status: 409, message } when the person cannot pay, so the whole order rolls back.
+  const debit = (userId, amount, kind, o = {}) => {
+    const b = balance(userId);
+    if (b - money(amount) < -1e-9) { const e = new Error(shortMsg(b)); e.status = 409; e.wallet = true; throw e; }
+    return write(userId, -Math.abs(amount), kind, o);
+  };
+  const history = (userId, n = 50) => q('SELECT id, amount, kind, method, note, created_at FROM wallet_tx WHERE user_id=? ORDER BY id DESC LIMIT ?', Number(userId) || 0, n);
+  // Who paid for an order (the owner of its debit row), so a refund goes back to the same person.
+  const payer = (refType, refId) => { const r = one('SELECT user_id FROM wallet_tx WHERE ref_type=? AND ref_id=? AND amount<0 AND user_id IS NOT NULL ORDER BY id LIMIT 1', refType, refId); return r ? r.user_id : null; };
+  return { balance, write, debit, history, payer };
 };
 
 module.exports = function mountWallet(app, c) {
   const { q, one, run, log, notify, auth, admin, governance, str } = c;
   const W = ledger(c);
   const bad = (res, msg) => res.status(400).json({ error: msg });
-  const hasResident = flat => !!one("SELECT 1 AS x FROM users WHERE role='resident' AND status='approved' AND flat=?", flat);
-  const notifyFlat = (flat, msg) => { for (const u of q("SELECT id FROM users WHERE role='resident' AND status='approved' AND flat=?", flat)) notify(u.id, msg); };
-  const view = flat => ({ flat, balance: W.balance(flat), tx: W.history(flat) });
   const atomic = fn => { run('BEGIN'); try { const v = fn(); run('COMMIT'); return v; } catch (e) { run('ROLLBACK'); throw e; } };
+  // Only approved residents with a flat have a wallet.
+  const person = id => (Number.isInteger(Number(id)) && Number(id) > 0
+    ? one("SELECT id, name, flat, resident_type FROM users WHERE id=? AND role='resident' AND status='approved' AND flat IS NOT NULL AND flat!=''", Number(id)) : undefined);
+  const view = u => ({ user_id: u.id, name: u.name, flat: u.flat, resident_type: u.resident_type || null, balance: W.balance(u.id), tx: W.history(u.id) });
 
-  // The resident's own wallet (money is per flat, so every resident of the flat sees the same one).
-  app.get('/api/wallet', auth, (req, res) => (req.user.role === 'resident' && req.user.flat ? res.json(view(req.user.flat)) : res.status(403).json({ error: 'Residents with a flat only' })));
+  // Whose wallet: {user_id} or {serial} (a tapped card resolves to its holder). A flat alone is not enough any more.
+  // Returns { u } or { code, error }.
+  const target = (b, verb) => {
+    const choose = `Choose the person whose wallet to ${verb}`;
+    if (b.user_id != null && b.user_id !== '') {
+      const u = person(b.user_id);
+      return u ? { u } : { code: 400, error: 'Only approved residents have a wallet' };
+    }
+    if (b.serial != null && b.serial !== '') {
+      const got = app.locals.resolveCard(b.serial);
+      if (got.error) return { code: got.code, error: got.error };
+      const u = got.h.role === 'resident' ? person(got.h.id) : undefined;
+      return u ? { u } : { code: 400, error: 'This card is not a resident card' };
+    }
+    return { code: 400, error: choose };
+  };
+
+  // The resident's own wallet. The flat owner also sees each household member's balance.
+  app.get('/api/wallet', auth, (req, res) => {
+    const u = req.user.role === 'resident' && req.user.flat ? person(req.user.id) : undefined;
+    if (!u) return res.status(403).json({ error: 'Residents with a flat only' });
+    const out = view(u);
+    delete out.resident_type;
+    if (u.resident_type === 'owner') {
+      out.household = q("SELECT id, name, resident_type FROM users WHERE role='resident' AND status='approved' AND flat=? ORDER BY (id=?) DESC, name", u.flat, u.id)
+        .map(m => ({ user_id: m.id, name: m.name, resident_type: m.resident_type || null, balance: W.balance(m.id) }));
+    }
+    res.json(out);
+  });
 
   // Wallet desk: the committee, or a non-resident account the head or sysadmin assigned (users.wallet_desk = 1).
   // Assigned people may record top-ups and see balances; adjustments stay with governance.
   const walletDesk = (req, res, next) => (req.user.role === 'admin' || (req.user.role !== 'resident' && req.user.wallet_desk) ? next() : res.status(403).json({ error: 'Only the committee or the wallet desk can do this' }));
-  const balances = () => q(`SELECT f.flat, COALESCE(SUM(w.amount),0) AS balance, MAX(w.created_at) AS last_at
-      FROM (SELECT DISTINCT flat FROM users WHERE role='resident' AND status='approved' AND flat IS NOT NULL AND flat!='') f
-      LEFT JOIN wallet_tx w ON w.flat=f.flat GROUP BY f.flat ORDER BY f.flat`).map(r => ({ flat: r.flat, balance: money(r.balance), last_at: r.last_at || null }));
-  const oneWallet = (req, res) => {
-    const flat = str(req.params.flat, 20).toUpperCase();
-    if (!flat || (!hasResident(flat) && !one('SELECT 1 AS x FROM wallet_tx WHERE flat=? LIMIT 1', flat))) return res.status(404).json({ error: 'No wallet for that flat' });
-    res.json(view(flat));
+  // One row per approved resident, sorted by flat then name; balance 0 when nothing was recorded.
+  const balances = () => {
+    const cards = {};
+    for (const g of q("SELECT g.user_id, g.serial FROM gate_cards g JOIN users u ON u.id=g.user_id WHERE g.active=1 AND u.role='resident' ORDER BY g.id")) (cards[g.user_id] = cards[g.user_id] || []).push(g.serial);
+    return q(`SELECT u.id, u.name, u.flat, u.resident_type, COALESCE(SUM(w.amount),0) AS balance, MAX(w.created_at) AS last_at
+        FROM users u LEFT JOIN wallet_tx w ON w.user_id=u.id
+        WHERE u.role='resident' AND u.status='approved' AND u.flat IS NOT NULL AND u.flat!=''
+        GROUP BY u.id ORDER BY u.flat, u.name, u.id`)
+      .map(r => ({ user_id: r.id, name: r.name, flat: r.flat, resident_type: r.resident_type || null, cards: cards[r.id] || [], balance: money(r.balance), last_at: r.last_at || null }));
   };
+  const oneWallet = (req, res) => {
+    const u = person(req.params.id);
+    if (!u) return res.status(404).json({ error: 'No wallet for that person' });
+    res.json(view(u));
+  };
+  const perFlatGone = (req, res) => res.status(410).json({ error: 'Wallets are per person now. Use /wallets/user/:id.' });
 
-  // Record money handed over in person (cash or UPI). Give the flat, or tap the resident's card.
+  // Record money handed over in person (cash or UPI) for one person: give user_id, or tap their card.
   const topup = (req, res) => {
     const b = req.body || {}, amount = Number(b.amount), method = b.method;
     if (!Number.isFinite(amount) || amount < 1 || amount > 50000) return bad(res, 'Top up from ₹1 to ₹50000');
     if (!METHODS.includes(method)) return bad(res, 'Choose cash or UPI');
-    let flat = str(b.flat, 20).toUpperCase();
-    if (!flat && b.serial != null && b.serial !== '') {
-      const h = app.locals.cardHolder && app.locals.cardHolder(b.serial);
-      if (!h) return res.status(404).json({ error: 'Unknown card. Register it at the gate desk.' });
-      if (h.role !== 'resident' || !h.flat) return bad(res, 'This card is not a resident card');
-      flat = h.flat;
-    }
-    if (!flat || !hasResident(flat)) return bad(res, 'No approved resident lives in that flat');
-    const amt = money(amount), label = method === 'upi' ? 'UPI' : 'cash', desk = req.user.role !== 'admin';
-    const txId = W.write(flat, amt, 'topup', { method, note: str(b.reference, 120) || null, by_user: req.user.id });
-    log(req.user.id, 'wallet', txId, 'topup', `flat ${flat}: +${amt} ${method}${b.reference ? ' ref ' + str(b.reference, 120) : ''}${desk ? ` (wallet desk: ${req.user.name})` : ''}`);
-    notifyFlat(flat, `₹${amt} added to your wallet (${label})`);
-    res.status(201).json({ flat, balance: W.balance(flat), tx_id: txId });
+    const t = target(b, 'top up');
+    if (t.error) return res.status(t.code).json({ error: t.error });
+    const u = t.u, amt = money(amount), label = method === 'upi' ? 'UPI' : 'cash', desk = req.user.role !== 'admin', ref = str(b.reference, 120);
+    const txId = W.write(u.id, amt, 'topup', { method, note: ref || null, by_user: req.user.id, flat: u.flat });
+    log(req.user.id, 'wallet', txId, 'topup', `${u.name} (flat ${u.flat}): +${amt} ${method}${ref ? ' ref ' + ref : ''}${desk ? ` (wallet desk: ${req.user.name})` : ''}`);
+    notify(u.id, `₹${amt} added to your wallet (${label})`);
+    res.status(201).json({ user_id: u.id, name: u.name, flat: u.flat, balance: W.balance(u.id), tx_id: txId });
   };
 
-  // Committee: balances for every flat with an approved resident (0 when nothing was recorded).
+  // Committee: every resident's wallet, one person's history, top-up.
   app.get('/api/admin/wallets', auth, admin, (req, res) => res.json(balances()));
-  app.get('/api/admin/wallets/:flat', auth, admin, oneWallet);
+  app.get('/api/admin/wallets/user/:id', auth, admin, oneWallet);
+  app.get('/api/admin/wallets/:flat', auth, admin, perFlatGone);
   app.post('/api/admin/wallet/topup', auth, admin, topup);
 
   // The same for the people on wallet desk duty (non-residents; the auth allow-list lets flagged users reach these).
   app.get('/api/wallet-desk/wallets', auth, walletDesk, (req, res) => res.json(balances()));
-  app.get('/api/wallet-desk/wallets/:flat', auth, walletDesk, oneWallet);
+  app.get('/api/wallet-desk/wallets/user/:id', auth, walletDesk, oneWallet);
+  app.get('/api/wallet-desk/wallets/:flat', auth, walletDesk, perFlatGone);
   app.post('/api/wallet-desk/topup', auth, walletDesk, topup);
-  // A tapped card at the wallet desk: whose it is and the flat's balance (nothing else about the holder).
+  // A tapped card at the wallet desk: whose it is and their own balance (nothing else about the holder).
   app.post('/api/wallet-desk/lookup', auth, walletDesk, (req, res) => {
     const got = app.locals.resolveCard((req.body || {}).serial);
     if (got.error) return res.status(got.code).json({ error: got.error });
-    const h = got.h;
-    if (h.role !== 'resident' || !h.flat) return bad(res, 'This card is not a resident card');
-    res.json({ name: h.name, flat: h.flat, wallet: { balance: W.balance(h.flat) } });
+    const u = got.h.role === 'resident' ? person(got.h.id) : undefined;
+    if (!u) return bad(res, 'This card is not a resident card');
+    res.json({ user_id: u.id, name: u.name, flat: u.flat, wallet: { balance: W.balance(u.id) } });
   });
 
   // Who is on wallet desk duty (committee can see; head or sysadmin assigns). Candidates: approved non-resident accounts.
@@ -102,23 +140,25 @@ module.exports = function mountWallet(app, c) {
     res.json(deskRow({ ...u, wallet_desk: b.on ? 1 : 0 }));
   });
 
-  // Corrections (head of committee or sysadmin): signed amount with a reason; never below 0.
+  // Corrections (head of committee or sysadmin): one person's wallet, signed amount with a reason; never below 0.
   app.post('/api/admin/wallet/adjust', auth, admin, governance, (req, res) => {
-    const b = req.body || {}, amount = money(b.amount), note = str(b.note, 200), flat = str(b.flat, 20).toUpperCase();
+    const b = req.body || {}, amount = money(b.amount), note = str(b.note, 200);
     if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 50000) return bad(res, 'Give an amount other than 0 (up to ₹50000 either way)');
     if (!note) return bad(res, 'Say why the wallet is adjusted');
-    if (!flat || !hasResident(flat)) return bad(res, 'No approved resident lives in that flat');
+    const t = target({ user_id: b.user_id }, 'adjust');
+    if (t.error) return res.status(t.code).json({ error: t.error });
+    const u = t.u;
     let txId;
     try {
       txId = atomic(() => {
-        const bal = W.balance(flat);
+        const bal = W.balance(u.id);
         if (bal + amount < -1e-9) { const e = new Error(`Wallet balance is ₹${bal}; this adjustment would take it below ₹0`); e.status = 409; e.wallet = true; throw e; }
-        return W.write(flat, amount, 'adjust', { note, by_user: req.user.id });
+        return W.write(u.id, amount, 'adjust', { note, by_user: req.user.id, flat: u.flat });
       });
     } catch (e) { if (e.wallet) return res.status(409).json({ error: e.message }); throw e; }
-    log(req.user.id, 'wallet', txId, 'adjust', `flat ${flat}: ${amount > 0 ? '+' : ''}${amount} (${note})`);
-    notifyFlat(flat, `Your wallet was adjusted by ₹${amount} by the committee: ${note}`);
-    res.status(201).json({ flat, balance: W.balance(flat) });
+    log(req.user.id, 'wallet', txId, 'adjust', `${u.name} (flat ${u.flat}): ${amount > 0 ? '+' : ''}${amount} (${note})`);
+    notify(u.id, `Your wallet was adjusted by ₹${amount} by the committee: ${note}`);
+    res.status(201).json({ user_id: u.id, name: u.name, flat: u.flat, balance: W.balance(u.id) });
   });
 
   // One lookup for every counter: who carries this card, and what the counter needs to know.
@@ -130,7 +170,7 @@ module.exports = function mountWallet(app, c) {
     const h = got.h, isRes = h.role === 'resident' && !!h.flat;
     const used = isRes && app.locals.creditUsed ? app.locals.creditUsed(h.flat) : 0;
     res.json({ id: h.id, name: h.name, role: h.role, flat: h.flat || null, department: h.role === 'staff' ? (h.department || 'maintenance') : null, frozen: !!h.frozen,
-      wallet: isRes ? { balance: W.balance(h.flat) } : null,
+      wallet: isRes ? { balance: W.balance(h.id) } : null,
       credit: isRes ? { used, limit: c.creditLimit ? c.creditLimit() : null } : null,
       parcels_waiting: ['guard', 'admin'].includes(r) ? (h.flat ? one("SELECT COUNT(*) AS n FROM parcels WHERE flat=? AND status='waiting'", h.flat).n : 0) : null });
   });

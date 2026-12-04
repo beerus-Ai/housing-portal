@@ -465,8 +465,10 @@
       const [c, w] = await Promise.all([api('GET', '/api/me/card'), res ? api('GET', '/api/wallet').catch(() => null) : null]);
       const cards = (c && c.cards) || [], frozen = !!(c && c.frozen), conf = S.mc.confirm;
       const bal = w ? w.balance : c && c.wallet ? c.wallet.balance : null;
-      const wallet = bal != null ? `<div class="hero m-hero cw-hero"><div class="soft sm" style="font-weight:600">${ic('wallet')} Wallet · Flat ${esc((w && w.flat) || S.me.flat)}</div><div class="fig cw-bal">${esc(inr(bal))}</div>
-        <div class="soft sm">Shared by your flat. Deposit cash or UPI at the wallet desk; it shows here once recorded. Pay at the tuck shop and laundry with your card.</div></div>` : '';
+      // One wallet per person (2026-12-05); the flat owner also sees each household member's balance.
+      const wallet = bal != null ? `<div class="hero m-hero cw-hero"><div class="soft sm" style="font-weight:600">${ic('wallet')} My wallet</div><div class="fig cw-bal">${esc(inr(bal))}</div>
+        <div class="soft sm">Your own wallet on your own card. Deposit cash or UPI at the wallet desk; it shows here once recorded. Pay at the tuck shop and laundry with your card.</div></div>` : '';
+      const hh = w && (w.household || []).length ? `<h2 class="am-h2">Household wallets</h2><div class="m-card col" style="gap:6px">${w.household.map(m => `<div class="row" style="flex-wrap:nowrap;gap:8px"><span class="col grow" style="gap:0"><b>${esc(m.name)}${m.user_id === w.user_id ? ' (you)' : ''}</b><span class="muted xs">${esc(String(m.resident_type || 'resident').replace(/^./, x => x.toUpperCase()))}</span></span><b>${esc(inr(m.balance))}</b></div>`).join('')}</div>` : '';
       const fz = cards.length ? `<div class="m-card"><div class="row" style="flex-wrap:nowrap;gap:12px"><span class="am-li">${ic(frozen ? 'snowflake' : 'identification-card')}</span><span class="col grow" style="gap:0"><b>${frozen ? 'Card frozen' : 'Card active'}</b><span class="muted xs">${cards.map(x => 'Card ending ' + esc(String(x.serial || '').slice(-4))).join(', ')}</span></span><span class="tag ${frozen ? 'tag-accent-2' : 'tag-accent'}">${frozen ? 'Frozen' : 'Active'}</span></div>
         <span class="sm">${frozen ? 'Nobody can use it at the gate, the tuck shop, laundry or the parcel desk until you unfreeze it.' : 'Lost your card? Freeze it so nobody else can use it.'}</span>
         ${conf ? `<div class="callout col" style="gap:8px" role="alertdialog" aria-label="Confirm"><b class="sm">${frozen ? 'Unfreeze your card? It works everywhere again.' : 'Freeze your card? It stops working at the gate, the tuck shop, laundry and the parcel desk.'}</b><div class="two"><button class="btn btn-primary" data-act="mcyes" data-f="${frozen ? '0' : '1'}">${frozen ? 'Yes, unfreeze' : 'Yes, freeze'}</button><button class="btn btn-secondary" data-act="mcno">Cancel</button></div></div>`
@@ -475,7 +477,7 @@
       const tx = w ? `<h2 class="am-h2">Wallet history</h2><div class="m-card col" style="gap:4px">${(w.tx || []).map(t => cwRow(TX_ICON[t.kind] || 'wallet', (TX_KIND[t.kind] || t.kind) + (t.method ? ` (${t.method === 'upi' ? 'UPI' : 'Cash'})` : ''), t.note, t.created_at, t.amount, true)).join('') || '<span class="muted sm">No wallet activity yet.</span>'}</div>` : '';
       const act = (c && c.activity) || [];
       const acts = `<h2 class="am-h2">Card activity</h2><div class="m-card col" style="gap:4px">${act.map(a => cwRow(a.icon || 'clock', a.text, a.payment && a.kind !== 'wallet' ? payLabel(a.payment) : '', a.at, a.amount, a.kind === 'wallet')).join('') || '<span class="muted sm">Nothing yet.</span>'}</div>`;
-      screen(`${head('My community card', isGuard() || isStaff() || isProv() ? 'profile' : 'menu')}${wallet}${fz}${tx}${acts}`);
+      screen(`${head('My community card', isGuard() || isStaff() || isProv() ? 'profile' : 'menu')}${wallet}${hh}${fz}${tx}${acts}`);
     },
 
     async profile() {

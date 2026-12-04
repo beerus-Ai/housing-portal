@@ -105,7 +105,7 @@ module.exports = function mountNfc(app, c) {
     const [code, v] = issue((req.body || {}).serial, Number(req.params.id), req.user.id);
     return code >= 400 ? res.status(code).json({ error: v }) : res.status(code).json({ serial: v });
   });
-  // One timeline per person: gate, purchases, laundry, payments, bookings and shifts. Money is per flat.
+  // One timeline per person: gate, purchases, laundry, payments, bookings and shifts. Orders and dues are per flat; the wallet is the person's own.
   const activity = u => {
     const ev = [];
     for (const p of q('SELECT direction, at FROM gate_presence WHERE user_id=? ORDER BY id DESC LIMIT 15', u.id)) ev.push({ at: p.at, kind: 'gate', icon: p.direction === 'in' ? 'sign-in' : 'sign-out', text: p.direction === 'in' ? 'Checked in at the gate' : 'Checked out at the gate' });
@@ -114,7 +114,7 @@ module.exports = function mountNfc(app, c) {
       for (const o of q('SELECT id, total, payment, fulfilment, status, created_at FROM shop_orders WHERE flat=? ORDER BY id DESC LIMIT 10', u.flat)) ev.push({ at: o.created_at, kind: 'shop', icon: 'shopping-bag', text: `Tuck shop #${o.id} (${o.fulfilment === 'counter' ? 'at the counter' : o.status})`, amount: o.total, payment: o.payment });
       for (const o of q('SELECT id, total, payment, status, created_at FROM laundry_orders WHERE flat=? ORDER BY id DESC LIMIT 10', u.flat)) ev.push({ at: o.created_at, kind: 'laundry', icon: 't-shirt', text: `Laundry #${o.id} (${o.status.replace('_', ' ')})`, amount: o.total, payment: o.payment });
       for (const p of q('SELECT p.amount, p.method, p.created_at, d.title FROM due_payments p JOIN dues d ON d.id=p.due_id WHERE d.flat=? ORDER BY p.id DESC LIMIT 10', u.flat)) ev.push({ at: p.created_at, kind: 'payment', icon: 'receipt', text: `Paid: ${p.title}`, amount: p.amount, payment: p.method });
-      for (const w of q('SELECT amount, kind, method, created_at FROM wallet_tx WHERE flat=? ORDER BY id DESC LIMIT 10', u.flat)) ev.push({ at: w.created_at, kind: 'wallet', icon: 'wallet', text: WALLET_TEXT(w), amount: w.amount });
+      for (const w of q('SELECT amount, kind, method, created_at FROM wallet_tx WHERE user_id=? ORDER BY id DESC LIMIT 10', u.id)) ev.push({ at: w.created_at, kind: 'wallet', icon: 'wallet', text: WALLET_TEXT(w), amount: w.amount });
       for (const b of q("SELECT b.date, b.start, a.name, b.created_at FROM amenity_bookings b JOIN amenities a ON a.id=b.amenity_id WHERE b.flat=? AND b.status='booked' ORDER BY b.id DESC LIMIT 5", u.flat)) ev.push({ at: b.created_at, kind: 'booking', icon: 'calendar-check', text: `Booked ${b.name} for ${b.date} ${b.start}` });
     }
     ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -125,7 +125,7 @@ module.exports = function mountNfc(app, c) {
       return { balance: Math.round(bal * 100) / 100, credit_used: Math.round(credit * 100) / 100, credit_limit: c.creditLimit ? c.creditLimit() : null };
     })() : null;
     const cards = q('SELECT id, serial, frozen, created_at FROM gate_cards WHERE user_id=? AND active=1', u.id).map(x => ({ ...x, frozen: !!x.frozen }));
-    return { cards, frozen: cards.some(x => x.frozen), wallet: u.role === 'resident' && u.flat ? { balance: W.balance(u.flat) } : null, money, activity: ev.slice(0, 30) };
+    return { cards, frozen: cards.some(x => x.frozen), wallet: u.role === 'resident' && u.flat ? { balance: W.balance(u.id) } : null, money, activity: ev.slice(0, 30) };
   };
   app.get('/api/me/card', auth, (req, res) => res.json(activity(req.user)));
   // The holder freezes (lost card) or unfreezes their own active card.
@@ -161,7 +161,7 @@ module.exports = function mountNfc(app, c) {
     if (!h || h.role !== 'resident' || !h.flat) return res.status(404).json({ error: 'No resident card with that number' });
     if (h.frozen) return res.status(403).json({ error: FROZEN });
     const m = activity(h).money;
-    res.json({ name: h.name, flat: h.flat, credit_used: m.credit_used, credit_limit: m.credit_limit, wallet_balance: W.balance(h.flat) });
+    res.json({ name: h.name, flat: h.flat, credit_used: m.credit_used, credit_limit: m.credit_limit, wallet_balance: W.balance(h.id) });
   });
   app.locals.cardHolder = holder;
   app.locals.resolveCard = resolveCard;
