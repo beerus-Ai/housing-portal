@@ -1,0 +1,56 @@
+name: Flutter APK
+
+# Builds the Android app (release build, signed with the debug key from android/app/build.gradle.kts)
+# and uploads app-release.apk as a downloadable artifact. Runs on main when the Flutter app changes,
+# on pull requests that touch it (so the build is checked before merge), and by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-apk.yml'
+  pull_request:
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-apk.yml'
+  workflow_dispatch:
+    inputs:
+      server:
+        description: 'Default server compiled into the app'
+        required: false
+        default: 'https://sahyadri-heights.onrender.com'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Flutter APK (release build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+    env:
+      SERVER_URL: ${{ github.event.inputs.server || 'https://sahyadri-heights.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release --dart-define=SERVER_URL="$SERVER_URL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sahyadri-heights-flutter-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
