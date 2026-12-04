@@ -37,12 +37,12 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     }
   }
 
-  Future<void> _assign(Map<String, dynamic> r) async {
+  Future<void> _assign(Map<String, dynamic> r, AssignKind kind) async {
     final pick = await showModalBottomSheet<AssignPick>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => AssignSheet(request: r),
+      builder: (_) => AssignSheet(request: r, kind: kind),
     );
     if (pick == null) return;
     await _act(
@@ -86,10 +86,11 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                     const SizedBox(height: 10),
                     Text([
                       'Flat ${r['flat'] ?? '-'}',
-                      if (r['vendor_name'] != null) 'Vendor: ${r['vendor_name']}',
-                      if (r['assignee_name'] != null) 'Staff: ${r['assignee_name']}',
                       shortDate(r['created_at']),
                     ].join(' · '), style: const TextStyle(color: Colors.black54)),
+                    const SizedBox(height: 8),
+                    const Text('Assigned to', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                    Text(assignedTo(r), key: const Key('assignedTo')),
                   ]),
                 ),
               ),
@@ -106,21 +107,12 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                   ),
                 ),
               ],
-              // Committee: the server needs a vendor or staff member before a request can move forward,
-              // so assignment comes first and "Move to" appears only once someone is assigned.
+              // Committee: a request gets a service provider (vendor) and, separately, a society staff member
+              // who owns it. The server needs at least one before the request can move forward, so "Move to"
+              // appears only once someone is assigned.
               if (app.isAdmin && next != null) ...[
                 const SizedBox(height: 12),
-                if (r['vendor_name'] == null && r['assignee_name'] == null) ...[
-                  FilledButton.icon(
-                    key: const Key('assign'),
-                    onPressed: _busy ? null : () => _assign(r),
-                    icon: const Icon(Icons.person_add_alt_1_outlined),
-                    label: const Text('Assign vendor or staff'),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text('Assign someone first; then the request can move to the next stage.',
-                      style: TextStyle(color: Colors.black54)),
-                ] else ...[
+                if (r['vendor_name'] != null || r['assignee_name'] != null) ...[
                   FilledButton(
                     key: const Key('move'),
                     onPressed: _busy
@@ -130,12 +122,26 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                     child: Text('Move to ${statusLabel(next)}'),
                   ),
                   const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                    onPressed: _busy ? null : () => _assign(r),
-                    icon: const Icon(Icons.swap_horiz),
-                    label: const Text('Change assignment'),
-                  ),
+                ],
+                OutlinedButton.icon(
+                  key: const Key('assignVendor'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  onPressed: _busy ? null : () => _assign(r, AssignKind.vendor),
+                  icon: const Icon(Icons.handyman_outlined),
+                  label: Text(r['vendor_name'] == null ? 'Assign service provider' : 'Change service provider'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('assignStaff'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  onPressed: _busy ? null : () => _assign(r, AssignKind.staff),
+                  icon: const Icon(Icons.engineering_outlined),
+                  label: Text(r['assignee_name'] == null ? 'Assign society staff' : 'Change society staff'),
+                ),
+                if (r['vendor_name'] == null && r['assignee_name'] == null) ...[
+                  const SizedBox(height: 6),
+                  const Text('Assign someone first; then the request can move to the next stage.',
+                      style: TextStyle(color: Colors.black54)),
                 ],
               ],
               const SizedBox(height: 20),
