@@ -210,7 +210,7 @@
       </form>
       ${login && window.HPAuth ? HPAuth.passkeyButton() : ''}
       <p class="am-switch">${login ? 'New here?' : 'Already have an account?'} <button type="button" class="link-btn" data-act="mode">${login ? 'Join' : 'Sign in'}</button></p>
-      ${login ? `<a class="am-app" href="/app/sahyadri-heights.apk" download>${ic('device-mobile')}Get the Android app<span>APK, 27 MB</span></a>` : ''}</div></div>`;
+      ${login ? `<a class="am-app" href="/app/sahyadri-heights.apk" download>${ic('device-mobile')}Get the Android app<span>APK, 27 MB</span></a><a class="am-app" href="/app/sahyadri-heights-native.apk" download>${ic('device-mobile')}Native Android app (beta)<span>APK, 52 MB</span></a>` : ''}</div></div>`;
     initGoogle();
     if (!login) loadRegFlats();
   }
