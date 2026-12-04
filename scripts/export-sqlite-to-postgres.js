@@ -45,6 +45,7 @@ const TABLES = [
     cols: ['id', 'flat', 'user_id', 'plate', 'plate_key', 'type', 'make', 'color', 'sticker', 'created_at'] },
   { t: 'parking_slots', id: true, ts: ['created_at'], cols: ['id', 'code', 'level', 'kind', 'flat', 'vehicle_id', 'created_at'] },
   { t: 'workers', id: true, ts: ['created_at'], cols: ['id', 'name', 'role', 'phone', 'shift', 'status', 'notes', 'created_at'] },
+  { t: 'attachments', id: true, ts: ['created_at'], cols: ['id', 'entity', 'entity_id', 'file', 'position', 'created_at'] }, // V4: photo carousels
 ];
 
 function parseArgs(argv) {

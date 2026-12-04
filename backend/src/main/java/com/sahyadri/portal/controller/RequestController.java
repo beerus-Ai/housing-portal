@@ -3,18 +3,17 @@ package com.sahyadri.portal.controller;
 import com.sahyadri.portal.dto.Ok;
 import com.sahyadri.portal.repository.User;
 import com.sahyadri.portal.service.AccessGuard;
+import com.sahyadri.portal.service.MultipartSupport;
 import com.sahyadri.portal.service.PhotoStore;
 import com.sahyadri.portal.service.RequestService;
-import com.sahyadri.portal.support.ApiException;
 import com.sahyadri.portal.support.Body;
 import com.sahyadri.portal.support.Text;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,52 +22,32 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
-import org.springframework.web.multipart.MultipartResolver;
-import org.springframework.web.util.WebUtils;
 
 @RestController
 public class RequestController {
     private final RequestService service;
     private final AccessGuard guard;
     private final PhotoStore photos;
-    private final MultipartResolver multipartResolver;
+    private final MultipartSupport multipart;
 
-    public RequestController(RequestService service, AccessGuard guard, PhotoStore photos, MultipartResolver multipartResolver) {
+    public RequestController(RequestService service, AccessGuard guard, PhotoStore photos, MultipartSupport multipart) {
         this.service = service;
         this.guard = guard;
         this.photos = photos;
-        this.multipartResolver = multipartResolver;
-    }
-
-    /** Multipart parsing is lazy (spring.servlet.multipart.resolve-lazily) so the permission check comes first, like Node. */
-    private MultipartHttpServletRequest multipart(HttpServletRequest req) {
-        MultipartHttpServletRequest m = WebUtils.getNativeRequest(req, MultipartHttpServletRequest.class);
-        if (m != null) return m;
-        if (!multipartResolver.isMultipart(req)) return null;
-        try {
-            return multipartResolver.resolveMultipart(req);
-        } catch (MultipartException e) {
-            String msg = String.valueOf(e.getMessage()).toLowerCase() + " " + String.valueOf(e.getCause()).toLowerCase();
-            throw new ApiException(400, msg.contains("size") || msg.contains("large") || msg.contains("exceed") ? "File too large" : "Bad request");
-        }
+        this.multipart = multipart;
     }
 
     @PostMapping("/api/requests")
     public ResponseEntity<Map<String, Object>> create(@AuthenticationPrincipal User user, HttpServletRequest req, Body body) {
         guard.permission(user, "request.create");
-        MultipartHttpServletRequest m = multipart(req);
+        MultipartHttpServletRequest m = multipart.parse(req);
         String category, title, description;
-        MultipartFile photo = null;
+        List<MultipartFile> files = List.of();
         if (m != null) {
-            for (Map.Entry<String, MultipartFile> e : m.getFileMap().entrySet()) {
-                if (e.getValue().isEmpty() && (e.getValue().getOriginalFilename() == null || e.getValue().getOriginalFilename().isEmpty())) continue;
-                if (!"photo".equals(e.getKey())) throw new ApiException(400, "Unexpected field");
-                photo = e.getValue();
-            }
-            if (photo != null && photo.getSize() > PhotoStore.MAX_BYTES) throw new ApiException(400, "File too large");
+            // up to 6 photos in "photos" (docs/attachments-api.md); the single "photo" field of older clients still works
+            files = multipart.photos(m, Set.of("photo", "photos"));
             category = m.getParameter("category");
             title = Text.slice(orEmpty(m.getParameter("title")).strip(), 120);
             description = Text.slice(orEmpty(m.getParameter("description")).strip(), 2000);
@@ -81,7 +60,7 @@ public class RequestController {
             long dup = service.duplicateOf(user, category, title);
             if (dup > 0) return ResponseEntity.ok(Map.<String, Object>of("id", dup, "duplicate", true));
         }
-        long id = service.create(user, category, title, description, photo);
+        long id = service.create(user, category, title, description, files); // duplicates return above, before any file is stored
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.<String, Object>of("id", id));
     }
 
@@ -105,17 +84,13 @@ public class RequestController {
     @GetMapping("/api/requests/{id}/photo")
     public void photo(@AuthenticationPrincipal User user, @PathVariable String id, HttpServletResponse res) throws IOException {
         Map<String, Object> r = service.photoOf(user, id);
-        Path file = r == null ? null : photos.file(r.get("photo").toString());
-        if (file == null) {
-            res.reset();
-            res.setStatus(404);
-            return;
-        }
-        res.setStatus(200);
-        res.setHeader("Cache-Control", "private, max-age=3600");
-        res.setContentType(PhotoStore.mimeOf(file.getFileName().toString()));
-        res.setContentLengthLong(Files.size(file));
-        Files.copy(file, res.getOutputStream());
+        photos.send(r == null ? null : r.get("photo").toString(), res);
+    }
+
+    /** Carousel photo n (0-based), same visibility rule as the request. */
+    @GetMapping("/api/requests/{id}/photos/{n}")
+    public void photoN(@AuthenticationPrincipal User user, @PathVariable String id, @PathVariable String n, HttpServletResponse res) throws IOException {
+        photos.send(service.photoAt(user, id, n), res);
     }
 
     @GetMapping("/api/requests/{id}/comments")

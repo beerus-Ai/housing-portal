@@ -241,6 +241,12 @@ function openDb(file) {
   CREATE TABLE IF NOT EXISTS chat_blocks(
     blocker_id INTEGER NOT NULL REFERENCES users(id), blocked_id INTEGER NOT NULL REFERENCES users(id),
     created_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(blocker_id, blocked_id));`);
+  // Photo carousels (docs/attachments-api.md): up to 6 photos per request or notice, in order. requests.photo keeps the
+  // first one for older clients (Java, Flutter, the /photo route).
+  db.exec(`CREATE TABLE IF NOT EXISTS attachments(
+    id INTEGER PRIMARY KEY, entity TEXT NOT NULL CHECK (entity IN ('request','notice')), entity_id INTEGER NOT NULL,
+    file TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE INDEX IF NOT EXISTS attachments_entity ON attachments(entity, entity_id, position);`);
   // Insert any missing role/permission row with its default; never touches rows the committee already edited.
   const ins = db.prepare('INSERT OR IGNORE INTO role_permissions(role,permission,allowed) VALUES(?,?,?)');
   const off = { owner: [], tenant: ['household.manage'], family: ['household.manage', 'lease.view', 'vehicle.manage'] };

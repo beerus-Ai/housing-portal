@@ -1,6 +1,7 @@
 package com.sahyadri.portal.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.sahyadri.portal.repository.AttachmentRepository;
 import com.sahyadri.portal.repository.RequestRepository;
 import com.sahyadri.portal.repository.User;
 import com.sahyadri.portal.repository.VendorRepository;
@@ -8,6 +9,7 @@ import com.sahyadri.portal.support.ApiException;
 import com.sahyadri.portal.support.Body;
 import com.sahyadri.portal.support.Ids;
 import com.sahyadri.portal.support.Text;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,10 +30,12 @@ public class RequestService {
     private final PhotoStore photos;
     private final TriageService triage;
     private final RequestNotifier notifier;
+    private final AttachmentRepository attachments;
 
     public RequestService(RequestRepository repo, VendorRepository vendors, AuditService audit,
                           NotificationService notifications, PhotoStore photos,
-                          TriageService triage, RequestNotifier notifier) {
+                          TriageService triage, RequestNotifier notifier, AttachmentRepository attachments) {
+        this.attachments = attachments;
         this.triage = triage;
         this.notifier = notifier;
         this.repo = repo;
@@ -63,7 +67,20 @@ public class RequestService {
                 || ("owner".equals(u.residentType()) && u.flat() != null && u.flat().equals(r.get("flat"))));
     }
 
-    private static Map<String, Object> shape(Map<String, Object> r, User u) {
+    /** Carousel URLs (docs/attachments-api.md); a request with only requests.photo (older rows) shows that one photo. */
+    static List<String> photoUrls(long id, int attachmentCount, Object photo) {
+        int n = attachmentCount > 0 ? attachmentCount : (photo != null && !photo.toString().isEmpty() ? 1 : 0);
+        List<String> urls = new ArrayList<>();
+        for (int i = 0; i < n; i++) urls.add("/api/requests/" + id + "/photos/" + i);
+        return urls;
+    }
+
+    /** Audit suffix with the photo count, as in app.js: " (3 photos)". */
+    public static String photoCount(int n) {
+        return n == 0 ? "" : " (" + n + " photo" + (n == 1 ? "" : "s") + ")";
+    }
+
+    private static Map<String, Object> shape(Map<String, Object> r, User u, int attachmentCount) {
         Map<String, Object> out = new LinkedHashMap<>(r);
         Object photo = out.remove("photo");
         Object aiCategory = out.remove("ai_category"), aiPriority = out.remove("ai_priority"), aiSummary = out.remove("ai_summary"),
@@ -79,6 +96,7 @@ public class RequestService {
             out.put("ai", ai);
         }
         out.put("has_photo", photo != null && !photo.toString().isEmpty());
+        out.put("photos", photoUrls(num(r.get("id")), attachmentCount, photo));
         out.put("can_rate", u != null && canRate(u, r));
         return out;
     }
@@ -109,15 +127,15 @@ public class RequestService {
     }
 
     @Transactional
-    public long create(User u, String category, String title, String description, MultipartFile photo) {
-        String stored = null;
-        if (photo != null) stored = photos.save(photo); // validates type, size and magic bytes (400)
+    public long create(User u, String category, String title, String description, List<MultipartFile> files) {
+        List<String> stored = photos.saveAll(files == null ? List.of() : files); // validates type, size and magic bytes (400, nothing kept)
         if (!CATEGORIES.contains(category) || title.isEmpty()) {
-            photos.delete(stored);
+            photos.deleteAll(stored);
             throw new ApiException(400, "Valid category and title are required");
         }
-        long id = repo.insert(u.id(), category, title, description, stored);
-        audit.log(u.id(), "request", id, "created", category + ": " + title);
+        long id = repo.insert(u.id(), category, title, description, stored.isEmpty() ? null : stored.get(0));
+        attachments.addAll("request", id, stored);
+        audit.log(u.id(), "request", id, "created", category + ": " + title + photoCount(stored.size()));
         var tri = triage.apply(id, title + ". " + description);
         notifications.notifyAdmins("New " + category + " request from flat " + u.flat() + ": " + title
                 + ("urgent".equals(tri.get("priority")) ? " (AI: urgent)" : ""));
@@ -125,15 +143,16 @@ public class RequestService {
     }
 
     public List<Map<String, Object>> list(User u, String status, String category) {
+        Map<Long, Integer> counts = attachments.counts("request");
         return repo.search(u.isAdmin() ? null : u.id(), u.flat(),
                 status != null && STATUSES.contains(status) ? status : null,
                 category != null && CATEGORIES.contains(category) ? category : null)
-                .stream().map(r -> shape(r, u)).toList();
+                .stream().map(r -> shape(r, u, counts.getOrDefault(num(r.get("id")), 0))).toList();
     }
 
     public Map<String, Object> detail(User u, String id) {
         Map<String, Object> r = visible(u, id);
-        Map<String, Object> out = shape(r, u);
+        Map<String, Object> out = shape(r, u, attachments.files("request", num(r.get("id"))).size());
         out.put("history", repo.history(num(r.get("id"))));
         return out;
     }
@@ -142,6 +161,16 @@ public class RequestService {
         Map<String, Object> r = repo.find(Ids.parse(id));
         if (r == null || r.get("photo") == null || !canSee(u, r)) return null;
         return r;
+    }
+
+    /** Stored file of carousel photo n, or null (404) when the request is not visible or has no such photo. */
+    public String photoAt(User u, String id, String n) {
+        Map<String, Object> r = repo.find(Ids.parse(id));
+        if (r == null || !canSee(u, r) || n == null || !n.matches("[0-9]{1,3}")) return null;
+        int i = Integer.parseInt(n);
+        List<String> files = attachments.files("request", num(r.get("id")));
+        if (files.isEmpty()) return i == 0 && r.get("photo") != null ? r.get("photo").toString() : null;
+        return i < files.size() ? files.get(i) : null;
     }
 
     public List<Map<String, Object>> comments(User u, String id) {
