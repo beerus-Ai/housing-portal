@@ -112,7 +112,7 @@ class MyCardState extends State<MyCardScreen> {
                   const SizedBox(height: 6),
                   Text(rupees(balance), style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 4),
-                  const Text('Shared by your flat. Pay at the tuck shop and laundry with your card. Top up with cash or UPI at the committee office.',
+                  const Text('Shared by your flat. Pay at the tuck shop and laundry with your card. Deposit cash or UPI at the wallet desk; it shows here once recorded.',
                       style: TextStyle(color: Colors.white70)),
                 ]),
               ),
