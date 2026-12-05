@@ -57,11 +57,26 @@ Slugs: 3 to 40 characters, lowercase `a-z`, `0-9` and `-`, not starting or endin
 | `POST /api/nerdiq/tenants/:slug/steps/:step` | `{ done: true\|false, note? }` | `tenant`; ticking `live` makes the society live, unticking it goes back to onboarding |
 | `POST /api/nerdiq/tenants/:slug/suspend` | | `tenant` (409 if already suspended) |
 | `POST /api/nerdiq/tenants/:slug/resume` | | `tenant` (back to `live` if the live step is done, else `onboarding`) |
+| `POST /api/nerdiq/tenants/:slug/plan` | `{ plan: basic\|standard\|premium }` | `tenant`; audited `tenant_plan` |
+| `/api/nerdiq/tenants/:slug/ads...` | | Sponsored cards for Basic societies: see [ads-api.md](ads-api.md) |
 | `GET /api/nerdiq/audit` | | latest 300 `{ id, who, what, detail, at, slug, tenant }` |
 
 `tenant` = `{ id, slug, name, status: 'onboarding'|'live'|'suspended', plan, flats_estimate, contact_role, created_at,
 live_at, portal_path, founder, steps: [{ step, done_at, note }], progress: { done, total }, counts: { residents, flats,
-open_requests, last_activity } }`. Plans: `trial`, `basic`, `standard`, `premium` (`founding` is customer #1's).
+open_requests, last_activity } }`.
+
+## Plans
+
+| Plan | Price per flat | Ads |
+| --- | --- | --- |
+| `basic` | ₹0, funded by sponsored cards | First-party "Sponsored" cards from local businesses, residents only ([ads-api.md](ads-api.md)) |
+| `standard` | ₹40 | None |
+| `premium` | ₹75 | None |
+
+Customer #1 (Sahyadri Heights) is `premium`; a new customer defaults to `basic`. The owner changes a plan on the
+customer page (audited `tenant_plan`). The society app reads it live and shows it read-only as `plan` and `ads` on
+`GET /api/settings` and `GET /api/me`. Rows from before 2026-12-05 are migrated at boot (`founding` -> `premium`,
+`trial` -> `standard`).
 Pipeline steps: `created`, `committee_admin_created`, `settings_configured`, `residents_imported`, `pilot`, `live`.
 
 ## Onboarding a customer
@@ -101,7 +116,7 @@ A new society starts empty: no `SEED_PASSWORD` demo accounts, no env `ADMIN_EMAI
   scripts), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. Cross-origin state changes are refused.
 - No link to `/nerdiq` exists anywhere in the society UI.
 - Audited in `platform_audit`: sign-in, failed sign-in, sign-out, customer created, each pipeline step, suspend,
-  resume, provisioning failures.
+  resume, provisioning failures, plan changes and every ad change (`ad_*`).
 
 ## Isolation guarantees
 
@@ -149,6 +164,8 @@ Also plan for backups per society (the IT backup in the portal covers one societ
 
 - Forced password change at the first sign-in of the provisioned admin (only a notification today).
 - Per-society WhatsApp/Telegram numbers and committee email desk.
+- Plans and ads: no billing yet (the plan is a label the owner sets); a business listing owner cannot request an ad
+  slot from the portal yet; Java, React and Flutter neither show ads nor know the plan.
 - Static titles in `public/index.html` and `public/m/index.html` still say Sahyadri Heights until the app loads the
   society name from `/api/settings`; the Android APK and the Windows card reader download are Sahyadri-branded.
 - The installable PWA at `/s/<slug>/m/` uses the shared manifest (name "Sahyadri Heights").
