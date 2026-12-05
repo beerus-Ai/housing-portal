@@ -50,7 +50,10 @@ function createApp(opts = {}) {
   const committeeIds = () => q("SELECT id FROM users WHERE role='admin' AND status='approved'").map(r => r.id);
   const approvalLimit = () => Number(getSetting('approval_limit')) || 0;
   const creditLimit = () => { const v = Number(getSetting('credit_limit')); return Number.isFinite(v) ? v : 3000; };
-  const publicSettings = () => ({ society_name: getSetting('society_name'), society_kind: getSetting('society_kind'), google_client_id: getSetting('google_client_id'), features: getFeatures(), maintenance: getMaintenance() });
+  let planSource = opts.plan; // NerdiQ plan (ads.js): read on every call, so the owner's change shows without a restart
+  const planOf = () => require('./ads').normPlan(typeof planSource === 'function' ? planSource() : planSource);
+  const planInfo = () => { const plan = planOf(); return { plan, ads: plan === 'basic' }; };
+  const publicSettings = () => ({ society_name: getSetting('society_name'), society_kind: getSetting('society_kind'), google_client_id: getSetting('google_client_id'), features: getFeatures(), maintenance: getMaintenance(), ...planInfo() });
   const cspHeader = () => {
     const d = Object.fromEntries(Object.entries(CSP_BASE).map(([k, v]) => [k, [...v]]));
     if (getSetting('google_client_id')) {
@@ -324,7 +327,7 @@ function createApp(opts = {}) {
     res.json({ ok: true });
   });
   app.post('/api/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
-  app.get('/api/me', auth, (req, res) => res.json({ ...publicUser(req.user), wallet_desk: req.user.role !== 'resident' && !!req.user.wallet_desk, permissions: allowedKeys(req.user), features: getFeatures() }));
+  app.get('/api/me', auth, (req, res) => res.json({ ...publicUser(req.user), wallet_desk: req.user.role !== 'resident' && !!req.user.wallet_desk, permissions: allowedKeys(req.user), features: getFeatures(), ...planInfo() }));
 
   // ---- admin: users
   app.get('/api/admin/users', auth, admin, (req, res) => {
@@ -1570,6 +1573,7 @@ function createApp(opts = {}) {
   require('./daycare')(app, { q, one, run, log, notify, auth, admin, str, committeeIds, istNow: require('./modules').istNow, clock: opts.clock });
   require('./chat')(app, { q, one, run, log, notify, auth, committeeIds });
   require('./wallet')(app, { q, one, run, log, notify, auth, admin, governance, str, creditLimit });
+  require('./ads')(app, { db, q, one, run, log, auth, admin, governance, str, uploadDir, basePath, plan: planOf, clock: opts.clock });
   app.get('/healthz', (req, res) => res.json({ ok: true }));
   desk.mount(app, express);
   app.use(express.static(path.join(__dirname, 'public')));
@@ -1585,6 +1589,8 @@ function createApp(opts = {}) {
   app.locals.desk = desk;
   app.locals.demo = !!opts.demo; // server.js runs demo.js after listen when this is set (tests opt in the same way)
   app.locals.basePath = basePath;
+  app.locals.setPlan = src => { planSource = src; };
+  app.locals.plan = planOf;
   return app;
 }
 module.exports = { createApp };

@@ -7,6 +7,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
 const { totp: TOTP } = require('../auth-2fa');
 const { STEPS, STEP_LABELS, PLANS } = require('./db');
 
@@ -144,6 +145,61 @@ module.exports = function nerdiqConsole({ registry, owner, clock }) {
   api.post('/tenants/:slug/steps/:step', need, (req, res) => send(res, registry.setStep(req.params.slug, req.params.step, req.body.done !== false, req.body.note, req.owner.email)));
   api.post('/tenants/:slug/suspend', need, (req, res) => send(res, registry.setSuspended(req.params.slug, true, req.owner.email)));
   api.post('/tenants/:slug/resume', need, (req, res) => send(res, registry.setSuspended(req.params.slug, false, req.owner.email)));
+  api.post('/tenants/:slug/plan', need, (req, res) => send(res, registry.setPlan(req.params.slug, req.body.plan, req.owner.email)));
+
+  // ---- sponsored cards (ads.js, docs/ads-api.md): the owner sells and manages slots for Basic societies.
+  // The society's own app does the work (its DB, its audit); the platform audit records who did what, for which customer.
+  const adsOf = (req, res) => {
+    const t = registry.get(req.params.slug);
+    if (!t) { res.status(404).json({ error: 'No such customer' }); return null; }
+    let app; try { app = registry.appFor(t); } catch { res.status(500).json({ error: 'This society portal could not start' }); return null; }
+    return { t, ads: app.locals.ads };
+  };
+  const adOut = (res, x, r, what, detail) => {
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    registry.audit(x.who, what, x.t.id, detail);
+    res.status(r.status).json(r.ad || r.ads);
+  };
+  api.get('/tenants/:slug/ads', need, (req, res) => {
+    const x = adsOf(req, res); if (!x) return;
+    const plan = x.ads.plan();
+    res.json({ plan, ads: plan === 'basic', list: x.ads.list(), report: x.ads.report(30) });
+  });
+  api.post('/tenants/:slug/ads', need, (req, res) => {
+    const x = adsOf(req, res); if (!x) return; x.who = req.owner.email;
+    const r = x.ads.create(req.body, req.owner.email);
+    adOut(res, x, r, 'ad_created', r.ad && `#${r.ad.id} ${r.ad.sponsor} on ${r.ad.placement}`);
+  });
+  api.post('/tenants/:slug/ads/samples', need, (req, res) => {
+    const x = adsOf(req, res); if (!x) return; x.who = req.owner.email;
+    const r = x.ads.addSamples(req.owner.email);
+    adOut(res, x, r, 'ad_samples', '3 sample ads (fictional sponsors)');
+  });
+  api.put('/tenants/:slug/ads/:id', need, (req, res) => {
+    const x = adsOf(req, res); if (!x) return; x.who = req.owner.email;
+    const r = x.ads.update(req.params.id, req.body, req.owner.email);
+    adOut(res, x, r, 'ad_edited', r.ad && `#${r.ad.id} ${r.ad.sponsor}`);
+  });
+  api.post('/tenants/:slug/ads/:id/active', need, (req, res) => {
+    const x = adsOf(req, res); if (!x) return; x.who = req.owner.email;
+    const on = req.body.active !== false;
+    const r = x.ads.setActive(req.params.id, on, req.owner.email);
+    adOut(res, x, r, on ? 'ad_resumed' : 'ad_paused', r.ad && `#${r.ad.id} ${r.ad.sponsor}`);
+  });
+  // Image upload: multipart field "image", 2 MB at most, checked by its magic bytes in ads.js; kept in memory until then.
+  const adImage = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } }).single('image');
+  api.post('/tenants/:slug/ads/:id/image', need, (req, res) => adImage(req, res, err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Images up to 2 MB' : 'Upload one image in the field "image"' });
+    const x = adsOf(req, res); if (!x) return; x.who = req.owner.email;
+    const r = x.ads.setImage(req.params.id, req.file && req.file.buffer, req.owner.email);
+    adOut(res, x, r, 'ad_image', r.ad && `#${r.ad.id} ${r.ad.sponsor}`);
+  }));
+  api.get('/tenants/:slug/ads/:id/image', need, (req, res) => {
+    const x = adsOf(req, res); if (!x) return;
+    const f = x.ads.imageFile(req.params.id);
+    if (!f) return res.status(404).json({ error: 'No image' });
+    res.sendFile(f, e => { if (e && !res.headersSent) res.status(404).end(); });
+  });
   api.get('/audit', need, (req, res) => res.json(registry.q(`SELECT a.id, a.who, a.what, a.detail, a.at, t.slug, t.name AS tenant
     FROM platform_audit a LEFT JOIN tenants t ON t.id=a.tenant_id ORDER BY a.id DESC LIMIT 300`)));
   api.use((req, res) => res.status(404).json({ error: 'Not found' }));

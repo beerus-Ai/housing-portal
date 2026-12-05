@@ -19,6 +19,7 @@ function createPlatform(opts = {}) {
   const tenantsDir = path.resolve(opts.tenantsDir || process.env.TENANTS_DIR || path.join(path.dirname(path.resolve(mainDbFile)), 'tenants'));
   const registry = tenants({ pdb, main, mainDbFile, tenantsDir, appOpts });
   registry.boot();
+  main.locals.setPlan(() => registry.planOf(registry.FOUNDER)); // customer #1 is premium (no ads) unless the owner changes it
 
   const root = express();
   root.disable('x-powered-by');

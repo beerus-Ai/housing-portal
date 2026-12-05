@@ -8,7 +8,10 @@ const STEP_LABELS = {
   residents_imported: 'Residents imported', pilot: 'Pilot with a few flats', live: 'Live for the whole society',
 };
 const STATUSES = ['onboarding', 'live', 'suspended'];
-const PLANS = ['trial', 'basic', 'standard', 'premium', 'founding'];
+// Basic is free (₹0 per flat) and shows sponsored cards; Standard (₹40) and Premium (₹75) are ad-free (docs/ads-api.md).
+// Older rows may say 'founding' (customer #1, now premium) or 'trial' (now standard): see LEGACY_PLANS and boot().
+const PLANS = ['basic', 'standard', 'premium'];
+const LEGACY_PLANS = { founding: 'premium', trial: 'standard' };
 
 function openPlatformDb(file) {
   const db = new DatabaseSync(file);
@@ -17,7 +20,7 @@ function openPlatformDb(file) {
   CREATE TABLE IF NOT EXISTS tenants(
     id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding','live','suspended')),
-    plan TEXT NOT NULL DEFAULT 'standard', flats_estimate INTEGER, contact_role TEXT, db_file TEXT NOT NULL,
+    plan TEXT NOT NULL DEFAULT 'basic', flats_estimate INTEGER, contact_role TEXT, db_file TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')), live_at TEXT);
   CREATE TABLE IF NOT EXISTS tenant_steps(
     tenant_id INTEGER NOT NULL REFERENCES tenants(id), step TEXT NOT NULL, done_at TEXT, note TEXT,
@@ -28,4 +31,4 @@ function openPlatformDb(file) {
   return db;
 }
 
-module.exports = { openPlatformDb, STEPS, STEP_LABELS, STATUSES, PLANS };
+module.exports = { openPlatformDb, STEPS, STEP_LABELS, STATUSES, PLANS, LEGACY_PLANS };
