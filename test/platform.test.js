@@ -200,6 +200,23 @@ test('isolation: sessions and data never cross societies', async () => {
   assert.equal((await a('GET', '/s/alpha-towers/api/requests')).body.length, 1);
   assert.equal((await b('GET', '/s/beta-gardens/api/requests')).body.length, 0, 'B never sees A\'s request');
   assert.equal((await b('GET', `/s/beta-gardens/api/requests/${made.body.id}`)).status, 404);
+  // Photos (attachments): the URLs the API hands out carry the society's prefix and load there only.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  const fd = new FormData();
+  fd.append('category', 'electrical'); fd.append('title', 'Synthetic light out in A');
+  fd.append('photos', new Blob([png], { type: 'image/png' }), 'light.png');
+  const cookieA = [...a.jar].map(([k, v]) => k + '=' + v).join('; ');
+  const withPhoto = await fetch(base + '/s/alpha-towers/api/requests', { method: 'POST', headers: { cookie: cookieA }, body: fd });
+  assert.equal(withPhoto.status, 201);
+  const pid = (await withPhoto.json()).id;
+  const got = (await a('GET', `/s/alpha-towers/api/requests/${pid}`)).body;
+  const reqObj = got.request || got;
+  assert.equal(reqObj.photos.length, 1);
+  assert.equal(reqObj.photos[0], `/s/alpha-towers/api/requests/${pid}/photos/0`);
+  const img = await fetch(base + reqObj.photos[0], { headers: { cookie: cookieA } });
+  assert.equal(img.status, 200);
+  assert.match(img.headers.get('content-type'), /image\/png/);
+  assert.equal((await fetch(base + `/api/requests/${pid}/photos/0`, { headers: { cookie: cookieA } })).status, 401, 'not at the root');
   // A's session cookie (even renamed to B's cookie name) is not a session in B, nor at '/'.
   const aCookie = [...a.jar].find(([k]) => k === 'nq-alpha-towers.sid')[1];
   const x = client(base);
@@ -218,7 +235,7 @@ test('isolation: sessions and data never cross societies', async () => {
   assert.equal((await s('GET', '/s/alpha-towers/api/me')).status, 401);
   // The counts in the console follow each society's own DB.
   const list = (await c('GET', '/api/nerdiq/tenants')).body;
-  assert.equal(list.find(t => t.slug === 'alpha-towers').counts.open_requests, 1);
+  assert.equal(list.find(t => t.slug === 'alpha-towers').counts.open_requests, 2);
   assert.equal(list.find(t => t.slug === 'beta-gardens').counts.open_requests, 0);
   // Unknown society: 404.
   assert.equal((await c('GET', '/s/no-such-place/api/settings')).status, 404);
@@ -264,4 +281,15 @@ test('tenant societies do not use the platform\'s WhatsApp/Telegram webhooks', a
   assert.equal((await c('POST', '/s/delta-heights/api/telegram/webhook', { message: {} })).status, 404);
   assert.equal((await c('POST', '/s/delta-heights/api/whatsapp/webhook', { from: '1', text: 'x' })).status, 404);
   assert.equal((await c('POST', '/api/whatsapp/webhook', { from: '1', text: 'x' })).status, 401, 'Sahyadri keeps its webhook (secret-checked)');
+});
+
+test('demo data (demo.js) is for customer #1 only: tenant societies stay empty', async () => {
+  const { app, base } = await boot({ demo: true });
+  const c = client(base);
+  await ownerLogin(c);
+  await newTenant(c, 'Epsilon Enclave', 'epsilon-enclave');
+  const reg = app.locals.registry;
+  assert.equal(app.locals.main.locals.demo, true, 'server.js runs demo.run for the root Sahyadri app');
+  assert.equal(reg.appFor(reg.get('epsilon-enclave')).locals.demo, false);
+  assert.equal(reg.appFor(reg.get('sahyadri-heights')), app.locals.main);
 });

@@ -78,7 +78,7 @@ Pipeline steps: `created`, `committee_admin_created`, `settings_configured`, `re
 4. The committee imports residents (bulk upload works inside the society: its loopback replays use the base path),
    then the owner ticks `residents_imported`, `pilot` and finally `live`.
 
-A new society starts empty: no `SEED_PASSWORD` demo accounts, no env `ADMIN_EMAIL` admin.
+A new society starts empty: no `SEED_PASSWORD` demo accounts, no env `ADMIN_EMAIL` admin, and no `demo.js` demo data (server.js runs `demo.run` for Sahyadri Heights only; `createPlatform({ demo })` sets it on customer #1, tenants get `demo: false`). Photo URLs the API returns (`photos` on requests and notices) carry the society prefix (`/s/<slug>/api/.../photos/<n>`); the shared `/img/shop` and `/img/demo` images are static files served from `/` for every society.
 
 ## Owner access
 

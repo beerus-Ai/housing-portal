@@ -24,13 +24,8 @@ Two stacks run side by side (ADR: `docs/architecture/adr-0001-java-react.md`, st
 - **Free hosting:** the SQLite file is wiped on sleep/redeploy. `SEED_PASSWORD` (6+ chars; the demo uses `test123`) seeds role accounts, vendors, shop items and laundry prices, and the synthetic demo data (`demo.js`, `docs/demo-data.md`, images drawn by `scripts/demo-images.js` in `public/img/demo/`); `SEED_TELEGRAM_PHONE` / `SEED_TELEGRAM_ID` recreate the linked Telegram test resident (flat T-101).
 
 ## Run
-<<<<<<< HEAD
 - `npm start` -> http://localhost:3000 (Sahyadri Heights; `/nerdiq` console, `/s/<slug>/` other societies). The database starts empty except for the committee admin (`admin@society.test`; set `ADMIN_EMAIL` / `ADMIN_PASSWORD`, required and 12+ characters in production). With `SEED_PASSWORD` set (the hosted demo), `demo.js` rebuilds synthetic demo data (Sahyadri Heights only, never NerdiQ tenant societies) for every module at each boot through the app's own routes, quietly (no email, Telegram or WhatsApp) and idempotently; `DEMO_DATA=0` turns it off (`docs/demo-data.md`). Without it the database starts empty: register residents through the UI and enter only the minimum data when testing.
-- `npm test` -> Node API tests (`node:test`, 140 incl. 53 cross-module `test/integration-*.test.js` including `test/modules.test.js`, `test/roles.test.js`, `test/ai.test.js`, `test/telegram.test.js`, `test/email-desk.test.js`). Every story ships with a test; testing leads sign off.
-=======
-- `npm start` -> http://localhost:3000 (Sahyadri Heights; `/nerdiq` console, `/s/<slug>/` other societies). The database starts empty except for the committee admin (`admin@society.test`; set `ADMIN_EMAIL` / `ADMIN_PASSWORD`, required and 12+ characters in production). There is no demo data: register residents through the UI and enter only the minimum data when testing.
 - `npm test` -> Node API tests (`node:test`, 177 incl. 8 NerdiQ platform tests in `test/platform.test.js`, 53 cross-module `test/integration-*.test.js` including `test/modules.test.js`, `test/roles.test.js`, `test/ai.test.js`, `test/telegram.test.js`, `test/email-desk.test.js`). Every story ships with a test; testing leads sign off.
->>>>>>> 9491ec8 (Fix web-wiring scan on api.js comment; avoid fetch bad ports in platform tests)
 - Java: `cd backend && ./gradlew test` (JUnit, 81 tests); `./gradlew bootRun` for port 8080. Needs JDK 17+.
 - React: `cd frontend && npm install && npm run dev`; `npm test` (Vitest, 67), `npm run lint`, `npm run build`.
 - Mobile: see `mobile/README.md` (Capacitor, Android). Flutter: `cd flutter_app && flutter pub get && flutter test && flutter run` (see `flutter_app/README.md`).
