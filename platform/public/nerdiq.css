@@ -35,3 +35,13 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 .nq-toast.show { opacity: 1; }
 .nq-toast.err { background: #8c1d2e; }
 .nq-hidden { display: none; }
+/* Sponsored cards (docs/ads-api.md) */
+.nq-auto { width: auto; }
+.nq-ads { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.nq-ad { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius-control, 8px); background: color-mix(in srgb, var(--color-text) 4%, transparent); }
+.nq-ad-h { display: flex; gap: 12px; align-items: flex-start; }
+.nq-ad-img { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 10px; background: var(--color-accent-100); display: block; }
+.nq-upload { display: inline; }
+.tag-running { background: var(--color-accent-100); color: var(--color-accent-800); }
+.tag-paused, .tag-ended, .tag-scheduled { background: var(--color-neutral-100); color: var(--color-neutral-800); }
+.tag-hidden { background: #fde3e3; color: #8c1d2e; }

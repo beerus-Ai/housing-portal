@@ -17,6 +17,10 @@
   const statusTag = s => `<span class="tag tag-${esc(s)}">${esc(s)}</span>`;
   const bar = p => `<div class="nq-bar w${Math.max(0, Math.min(6, Math.round(p.done / p.total * 6)))}" role="img" aria-label="${p.done} of ${p.total} steps"><span></span></div>`;
   const n = v => (v == null ? '-' : esc(v));
+  // Basic is free and funded by sponsored cards; Standard and Premium are ad-free (docs/ads-api.md).
+  const PLAN_LABEL = { basic: 'Basic (free, sponsored cards)', standard: 'Standard (₹40 per flat, no ads)', premium: 'Premium (₹75 per flat, no ads)' };
+  const PLACES = ['home', 'notices', 'requests', 'shop'];
+  const AD = { edit: null }; // ad id being edited, 'new', or null
 
   function login(needsTotp) {
     who.innerHTML = '';
@@ -68,7 +72,7 @@
         <div class="nq-grid">
           <div class="field"><label for="nn">Society name</label><input class="input" id="nn" name="name" required maxlength="120"></div>
           <div class="field"><label for="ns">Slug (web address)</label><input class="input" id="ns" name="slug" required pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]" maxlength="40" placeholder="green-park"></div>
-          <div class="field"><label for="np">Plan</label><select class="input" id="np" name="plan">${plans.filter(p => p !== 'founding').map(p => `<option${p === 'standard' ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
+          <div class="field"><label for="np">Plan</label><select class="input" id="np" name="plan">${plans.map(p => `<option value="${esc(p)}"${p === 'basic' ? ' selected' : ''}>${esc(PLAN_LABEL[p] || p)}</option>`).join('')}</select></div>
           <div class="field"><label for="nfl">Flats (estimate)</label><input class="input" id="nfl" name="flats_estimate" type="number" min="1" max="100000"></div>
           <div class="field"><label for="nc">Contact role</label><input class="input" id="nc" name="contact_role" maxlength="60" placeholder="Secretary"></div>
           <div class="field"><label for="nae">Committee admin email</label><input class="input" id="nae" name="admin_email" type="email" maxlength="200" placeholder="admin@&lt;slug&gt;.example"></div>
@@ -92,6 +96,7 @@
   }
 
   async function detail(slug) {
+    if (app.dataset.slug !== slug) AD.edit = null; // another customer: close any open ad form
     const t = await api('GET', '/tenants/' + encodeURIComponent(slug));
     const labels = Object.fromEntries(((S.meta && S.meta.steps) || []).map(s => [s.step, s.label]));
     const created = S.created && S.created.slug === t.slug ? S.created.admin : null;
@@ -114,9 +119,74 @@
         ${t.steps.map(s => `<li class="${s.done_at ? 'done' : ''}"><span>${ic(s.done_at ? 'check-circle' : 'circle')} <b>${esc(labels[s.step] || s.step)}</b>
           <span class="nq-muted">${s.done_at ? esc(when(s.done_at)) : 'not done'}${s.note ? ' · ' + esc(s.note) : ''}</span></span>
           <button class="btn ${s.done_at ? 'btn-ghost' : 'btn-secondary'}" data-act="step" data-step="${esc(s.step)}" data-done="${s.done_at ? '0' : '1'}">${s.done_at ? 'Untick' : 'Mark done'}</button></li>`).join('')}
-      </ul></section>`;
+      </ul></section>
+      <section class="nq-card"><h2>${ic('tag')} Plan</h2>
+        <form id="planf" class="nq-row"><label class="nq-muted" for="pl">Plan for this society</label><select class="input nq-auto" id="pl" name="plan">${((S.meta && S.meta.plans) || ['basic', 'standard', 'premium']).map(p => `<option value="${esc(p)}"${p === t.plan ? ' selected' : ''}>${esc(PLAN_LABEL[p] || p)}</option>`).join('')}</select>
+        <button class="btn btn-secondary" type="submit">Change plan</button></form>
+        <p class="nq-muted">Basic is free for the society and shows at most one small "Sponsored" card to residents on Home, Notices, Requests and Tuck shop. Standard and Premium never show ads. The change applies at once and is recorded in the platform audit.</p></section>
+      ${await adsSection(t)}`;
     app.dataset.slug = t.slug;
   }
+
+  // ---------- sponsored cards (Basic societies): create, edit, pause, image upload, sample ads, daily counts
+  async function adsSection(t) {
+    const d = await api('GET', `/tenants/${encodeURIComponent(t.slug)}/ads`);
+    const slug = encodeURIComponent(t.slug);
+    const img = a => (a.uploaded_image ? `/api/nerdiq/tenants/${slug}/ads/${a.id}/image` : a.image_url);
+    const form = a => `<form class="nq-form nq-adform" data-id="${a ? a.id : 'new'}"><div class="nq-grid">
+        <div class="field"><label for="as">Sponsor (business name)</label><input class="input" id="as" name="sponsor" required maxlength="80" value="${esc(a ? a.sponsor : '')}"></div>
+        <div class="field"><label for="ah">Headline (60)</label><input class="input" id="ah" name="headline" required maxlength="60" value="${esc(a ? a.headline : '')}"></div>
+        <div class="field"><label for="ab">Text (140)</label><input class="input" id="ab" name="body" required maxlength="140" value="${esc(a ? a.body : '')}"></div>
+        <div class="field"><label for="ap">Placement</label><select class="input" id="ap" name="placement">${PLACES.map(p => `<option${a && a.placement === p ? ' selected' : ''}>${p}</option>`).join('')}</select></div>
+        <div class="field"><label for="ai">Library image (optional)</label><input class="input" id="ai" name="image" maxlength="120" placeholder="/img/shop/tea.jpg" value="${esc(a ? a.image || '' : '')}"${a && a.uploaded_image ? ' disabled' : ''}></div>
+        <div class="field"><label for="al">Link (optional)</label><input class="input" id="al" name="link" maxlength="300" placeholder="business:12 or https://..." value="${esc(a ? a.raw_link || '' : '')}"></div>
+        <div class="field"><label for="a1">Starts on</label><input class="input" id="a1" name="starts_on" type="date" value="${esc(a ? a.starts_on || '' : '')}"></div>
+        <div class="field"><label for="a2">Ends on</label><input class="input" id="a2" name="ends_on" type="date" value="${esc(a ? a.ends_on || '' : '')}"></div>
+      </div><p class="nq-muted">Use synthetic or real business details only with the sponsor's agreement. Never put residents' names, flats or phones in an ad.</p>
+      <div class="nq-row"><button class="btn btn-primary" type="submit">${ic('floppy-disk')} Save</button><button class="btn btn-ghost" type="button" data-act="adcancel">Cancel</button></div></form>`;
+    const row = a => `<li class="nq-ad"><span class="nq-ad-h">${img(a) ? `<img class="nq-ad-img" src="${esc(img(a))}" alt="">` : `<span class="nq-ad-img"></span>`}
+        <span><b>${esc(a.headline)}</b><span class="nq-muted"> ${esc(a.sponsor)} · ${esc(a.placement)} · ${statusTag(a.state)}${a.sample ? ' · sample' : ''}</span><br>
+        <span class="nq-muted">${esc(a.body)}</span><br><span class="nq-muted">${Number(a.totals.impressions)} views · ${Number(a.totals.clicks)} clicks${a.hidden ? ' · hidden by the committee: ' + esc(a.hidden_reason || '') : ''}</span></span></span>
+        <span class="nq-row"><button class="btn btn-ghost" data-act="adedit" data-id="${a.id}">${ic('pencil-simple')} Edit</button>
+        <button class="btn btn-ghost" data-act="adactive" data-id="${a.id}" data-on="${a.active ? '0' : '1'}">${ic(a.active ? 'pause' : 'play')} ${a.active ? 'Pause' : 'Resume'}</button>
+        <form class="nq-upload" data-id="${a.id}"><label class="btn btn-ghost">${ic('image')} Upload image<input class="nq-hidden" type="file" name="image" accept="image/jpeg,image/png,image/webp"></label></form></span>
+        ${AD.edit === a.id ? form(a) : ''}</li>`;
+    const report = d.report.length ? `<details><summary>Daily counts, last 30 days</summary><div class="nq-table-wrap"><table class="table"><thead><tr><th>Day</th><th>Ad</th><th>Views</th><th>Clicks</th></tr></thead><tbody>
+      ${d.report.map(r => `<tr><td>${esc(r.day)}</td><td>${esc(r.sponsor)}: ${esc(r.headline)}</td><td>${Number(r.impressions)}</td><td>${Number(r.clicks)}</td></tr>`).join('')}</tbody></table></div></details>` : '';
+    return `<section class="nq-card"><div class="nq-spread"><h2>${ic('megaphone-simple')} Sponsored cards</h2>
+        ${d.ads ? `<div class="nq-row"><button class="btn btn-secondary" data-act="adsamples">${ic('sparkle')} Add sample ads</button><button class="btn btn-primary" data-act="adnew">${ic('plus')} New ad</button></div>` : ''}</div>
+      <p class="nq-muted">${d.ads ? 'First-party cards from local businesses, shown to residents only. Counts are totals per ad per day: no names, no flats, no devices.' : 'This society is on ' + esc(d.plan) + ': no ads are shown. Existing ads stay paused in effect until the society moves to Basic.'}</p>
+      ${AD.edit === 'new' ? form(null) : ''}
+      ${d.list.length ? `<ul class="nq-ads">${d.list.map(row).join('')}</ul>` : '<p class="nq-muted">No ads yet.</p>'}${report}</section>`;
+  }
+  const adBody = f => {
+    const b = Object.fromEntries(new FormData(f));
+    if (f.querySelector('[name=image]').disabled) delete b.image; // keeps the uploaded image
+    return b;
+  };
+  document.addEventListener('submit', async e => {
+    const f = e.target, slug = app.dataset.slug;
+    if (!slug || !f.matches('.nq-adform, #planf')) return;
+    e.preventDefault();
+    try {
+      if (f.id === 'planf') { await api('POST', `/tenants/${encodeURIComponent(slug)}/plan`, { plan: f.plan.value }); toast('Plan changed'); }
+      else if (f.dataset.id === 'new') { await api('POST', `/tenants/${encodeURIComponent(slug)}/ads`, adBody(f)); toast('Ad created'); AD.edit = null; }
+      else { await api('PUT', `/tenants/${encodeURIComponent(slug)}/ads/${encodeURIComponent(f.dataset.id)}`, adBody(f)); toast('Ad saved'); AD.edit = null; }
+      detail(slug);
+    } catch (err) { if (err.status === 401) return login(); toast(err.message, true); }
+  });
+  // Image upload: multipart to the console API (2 MB, JPEG/PNG/WebP checked by the server's magic-byte test).
+  document.addEventListener('change', async e => {
+    const i = e.target, f = i.closest && i.closest('.nq-upload'), slug = app.dataset.slug;
+    if (!f || !i.files || !i.files[0]) return;
+    const fd = new FormData(); fd.append('image', i.files[0]);
+    try {
+      const r = await fetch(`/api/nerdiq/tenants/${encodeURIComponent(slug)}/ads/${encodeURIComponent(f.dataset.id)}/image`, { method: 'POST', body: fd, credentials: 'same-origin' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(data.error || 'Upload failed'), { status: r.status });
+      toast('Image uploaded'); detail(slug);
+    } catch (err) { if (err.status === 401) return login(); toast(err.message, true); }
+  });
 
   async function audit() {
     const rows = await api('GET', '/audit');
@@ -144,6 +214,11 @@
       if (act === 'step') { await api('POST', `/tenants/${encodeURIComponent(slug)}/steps/${encodeURIComponent(b.dataset.step)}`, { done: b.dataset.done === '1' }); toast('Pipeline updated'); return detail(slug); }
       if (act === 'suspend') { if (!confirm('Suspend this society? Its residents and committee will see a "paused" page until you resume it.')) return; await api('POST', `/tenants/${encodeURIComponent(slug)}/suspend`); toast('Suspended'); return detail(slug); }
       if (act === 'resume') { await api('POST', `/tenants/${encodeURIComponent(slug)}/resume`); toast('Resumed'); return detail(slug); }
+      if (act === 'adnew') { AD.edit = 'new'; return detail(slug); }
+      if (act === 'adedit') { AD.edit = Number(b.dataset.id); return detail(slug); }
+      if (act === 'adcancel') { AD.edit = null; return detail(slug); }
+      if (act === 'adactive') { await api('POST', `/tenants/${encodeURIComponent(slug)}/ads/${encodeURIComponent(b.dataset.id)}/active`, { active: b.dataset.on === '1' }); toast(b.dataset.on === '1' ? 'Ad running' : 'Ad paused'); return detail(slug); }
+      if (act === 'adsamples') { await api('POST', `/tenants/${encodeURIComponent(slug)}/ads/samples`); toast('3 sample ads added'); return detail(slug); }
     } catch (err) { if (err.status === 401) return login(); toast(err.message, true); }
   });
   window.addEventListener('hashchange', () => { if (S.me) route(); });
