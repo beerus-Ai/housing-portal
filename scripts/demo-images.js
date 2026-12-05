@@ -197,6 +197,23 @@ const IMAGES = {
     return c;
   },
 
+  // ---- rent receipt (rent.js demo): a UPI app's success screen, clearly marked as a demo
+  'rent-receipt': () => {
+    const c = canvas(420, 760, C.white);
+    c.vgrad(hex('#f4fbf7'), hex('#ffffff'));
+    c.circle(210, 170, 70, C.green); c.line(178, 172, 202, 196, 14, C.white); c.line(202, 196, 246, 146, 14, C.white);
+    c.text('PAYMENT SUCCESSFUL', 210, 270, 3, C.ink, 'center');
+    c.text('RS 18,500', 210, 316, 5, C.ink, 'center');
+    c.text('TO SIDDHARTH FICTIONAL', 210, 382, 2, C.grey2, 'center');
+    c.text('RENT C-401', 210, 410, 2, C.grey2, 'center');
+    c.round(40, 460, 340, 150, 18, hex('#f1f4f5'));
+    c.text('UPI REF NO', 64, 486, 2, C.grey2); c.text('DEMO RECEIPT', 200, 486, 2, C.ink);
+    c.text('FROM', 64, 526, 2, C.grey2); c.text('RAHUL RENTKAR', 200, 526, 2, C.ink);
+    c.text('STATUS', 64, 566, 2, C.grey2); c.text('COMPLETED', 200, 566, 2, C.green);
+    c.round(40, 650, 340, 60, 14, hex('#fff4d6'));
+    c.text('DEMO - NOT A REAL PAYMENT', 210, 673, 2, C.brown, 'center');
+    return c;
+  },
   // ---- notice images
   'notice-water-tank': () => notice('WATER TANK CLEANING', 'WATER SUPPLY OFF 10 AM - 2 PM', c => {
     c.ellipse(400, 360, 170, 16, hex('#000000', 0.08));

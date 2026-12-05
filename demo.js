@@ -588,6 +588,9 @@ async function run(app, port, opts = {}) {
     must(await call(u, 'POST', '/api/bookings', { amenity_id: a.id, date: addDays(today, b.d), start: b.start, note: b.note }), 'booking');
   });
 
+  // rent over UPI (rent.js, docs/rent-api.md): every boot, so last month is always paid and this month due
+  await step('rent over UPI', () => require('./rent').demo({ A, call, must, one, prevPeriod, imgDir: IMG }));
+
   if (!marked && stats.failed === 0) {
     exec('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', MARKER, new Date().toISOString());
     audit(null, 'settings', null, 'demo_seeded', `${stats.created} demo items`);
