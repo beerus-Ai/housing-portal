@@ -1574,6 +1574,7 @@ function createApp(opts = {}) {
   require('./chat')(app, { q, one, run, log, notify, auth, committeeIds });
   require('./wallet')(app, { q, one, run, log, notify, auth, admin, governance, str, creditLimit });
   require('./ads')(app, { db, q, one, run, log, auth, admin, governance, str, uploadDir, basePath, plan: planOf, clock: opts.clock });
+  require('./rent')(app, { q, one, run, log, notify, auth, str, committeeIds, isGov, istNow: require('./modules').istNow, clock: opts.clock, uploadDir, basePath }); // docs/rent-api.md
   app.get('/healthz', (req, res) => res.json({ ok: true }));
   desk.mount(app, express);
   app.use(express.static(path.join(__dirname, 'public')));
