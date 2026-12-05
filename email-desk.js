@@ -12,10 +12,11 @@ const PRESENCE_MS = 30e3;            // dashboard counts as "open" if an admin p
 const TOKEN_DAYS = 7;                // action links expire after a week
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-module.exports = function emailDesk({ q, one, run, log }) {
+module.exports = function emailDesk({ q, one, run, log, basePath = '', enabled = true }) {
   // Signing key: stable across restarts when any of these env vars is set (the free host's SESSION_SECRET was not).
   const seed = process.env.EMAIL_ACTION_SECRET || process.env.ADMIN_PASSWORD || process.env.TELEGRAM_BOT_TOKEN || process.env.SESSION_SECRET;
-  const key = seed ? crypto.createHash('sha256').update('email-desk:' + seed).digest() : crypto.randomBytes(32);
+  // Each NerdiQ tenant (basePath '/s/<slug>') gets its own key, so a link signed for one society never works in another.
+  const key = seed ? crypto.createHash('sha256').update('email-desk:' + (basePath ? basePath + ':' : '') + seed).digest() : crypto.randomBytes(32);
   const loopKey = crypto.randomBytes(24).toString('hex'); // proves an internal replay came from this process
   let adminSeen = 0;
   // Quiet mode (demo.js): a loopback call marked x-desk-quiet runs in this context, and every outbound channel
@@ -33,7 +34,7 @@ module.exports = function emailDesk({ q, one, run, log }) {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     try { const o = JSON.parse(Buffer.from(p, 'base64url').toString()); return o.e > Date.now() && ['request', 'review', 'emergency', 'user'].includes(o.k) ? o : null; } catch { return null; }
   };
-  const base = () => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + (process.env.PORT || 3000)).replace(/\/$/, '');
+  const base = () => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + (process.env.PORT || 3000)).replace(/\/$/, '') + basePath;
   const deskAdmin = () => one("SELECT * FROM users WHERE role='admin' AND status='approved' ORDER BY id LIMIT 1");
   const label = s => String(s || '').replace('_', ' ');
 
@@ -135,7 +136,7 @@ ${other.length ? `<div style="font-size:13px;color:#5d5a59;margin:8px 0">${main.
   };
   // opts.done: the stage change that triggered this follow-up email (shown at the top and in the subject).
   const alert = (kind, id, opts = {}) => {
-    const url = process.env.ADMIN_EMAIL_WEBHOOK_URL;
+    const url = enabled && process.env.ADMIN_EMAIL_WEBHOOK_URL;
     if (!url || quiet()) return false;
     // Emergencies always go out; everything else only when no committee member has the dashboard open.
     if (kind !== 'emergency' && !opts.force && Date.now() - adminSeen < PRESENCE_MS) return false;
@@ -160,7 +161,7 @@ button.primary{background:#0088b0;color:#fff}textarea{width:100%;box-sizing:bord
 .ok{background:#e9f8ff;border-color:#99e0ff}.err{background:#fff;border-color:#b3261e;color:#b3261e}.urgent h1{color:#b3261e}a{color:#006786}</style></head>
 <body><main>${body}</main></body></html>`;
   const itemCard = it => `<div class="card${it.urgent ? ' urgent' : ''}"><h1>${esc(it.title)}</h1>${stageHtml(it.stage)}<table>${it.rows.filter(r => r[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></div>`;
-  const actForm = (t, a, chosen) => `<form method="post" action="/desk/${esc(t)}"><input type="hidden" name="do" value="${esc(a.do)}">${a.field ? `<textarea name="text" rows="3" maxlength="1000" required placeholder="Write your reply"></textarea>` : ''}<button class="${chosen || a.primary ? 'primary' : ''}">${esc(chosen ? 'Confirm: ' + a.text : a.text)}</button></form>`;
+  const actForm = (t, a, chosen) => `<form method="post" action="${esc(basePath)}/desk/${esc(t)}"><input type="hidden" name="do" value="${esc(a.do)}">${a.field ? `<textarea name="text" rows="3" maxlength="1000" required placeholder="Write your reply"></textarea>` : ''}<button class="${chosen || a.primary ? 'primary' : ''}">${esc(chosen ? 'Confirm: ' + a.text : a.text)}</button></form>`;
 
   const mount = (app, express) => {
     const form = express.urlencoded({ extended: false, limit: '20kb' });
@@ -174,12 +175,12 @@ button.primary{background:#0088b0;color:#fff}textarea{width:100%;box-sizing:bord
       res.type('html').send(page(it.title, itemCard(it) +
         (chosen ? `<div class="card"><p>Please confirm this action:</p>${actForm(req.params.t, chosen, true)}</div>` : '') +
         (rest.length ? `<div class="card"><p>${chosen ? 'Or choose something else:' : 'What would you like to do?'}</p>${rest.map(a => actForm(req.params.t, a)).join('')}</div>` : '<div class="card"><p>Nothing left to do on this item.</p></div>') +
-        `<p><a href="${esc(it.open)}">Open in the dashboard</a></p>`));
+        `<p><a href="${esc(basePath + it.open)}">Open in the dashboard</a></p>`));
     });
     app.post('/desk/:t', form, async (req, res) => {
       noStore(res);
       const tk = readToken(req.params.t), it = tk && items[tk.k](tk.i);
-      const back = `<p><a href="/desk/${esc(req.params.t)}">Back to this item</a> · <a href="${esc(it ? it.open : '/')}">Open in the dashboard</a></p>`;
+      const back = `<p><a href="${esc(basePath)}/desk/${esc(req.params.t)}">Back to this item</a> · <a href="${esc(basePath + (it ? it.open : '/'))}">Open in the dashboard</a></p>`;
       if (!it) return res.status(404).type('html').send(page('Link expired', '<div class="card err"><h1>This link has expired or is not valid</h1></div>'));
       const a = it.acts.find(x => x.do === (req.body && req.body.do));
       if (!a) return res.status(409).type('html').send(page('Already handled', '<div class="card err"><h1>That action is no longer available</h1><p>Someone may have already handled it.</p></div>' + back));
@@ -189,7 +190,7 @@ button.primary{background:#0088b0;color:#fff}textarea{width:100%;box-sizing:bord
       if (a.field) { const v = String((req.body && req.body.text) || '').trim().slice(0, 1000); if (!v) return res.status(400).type('html').send(page('Missing text', '<div class="card err"><h1>Write a message first</h1></div>' + back)); body = { [a.field]: v }; }
       let status = 0, out = {};
       try {
-        const r = await fetch(`http://127.0.0.1:${req.socket.localPort}${a.path}`, { method: a.method, headers: { 'content-type': 'application/json', 'x-desk-key': loopKey, 'x-desk-user': String(adm.id) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20e3) });
+        const r = await fetch(`http://127.0.0.1:${req.socket.localPort}${basePath}${a.path}`, { method: a.method, headers: { 'content-type': 'application/json', 'x-desk-key': loopKey, 'x-desk-user': String(adm.id) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20e3) });
         status = r.status; out = await r.json().catch(() => ({}));
       } catch (e) { out = { error: 'Could not run the action: ' + (e.message || e) }; }
       if (status >= 200 && status < 300) {
@@ -201,7 +202,7 @@ button.primary{background:#0088b0;color:#fff}textarea{width:100%;box-sizing:bord
         return res.type('html').send(page('Done', `<div class="card ok"><h1>Done: ${esc(a.text)}</h1>${a.stage && tk.k === 'request' && after && after.acts.some(x => x.stage) ? '<p>We also emailed you the next step.</p>' : ''}</div>` +
           (after ? itemCard(after) : '') +
           (nextActs.length ? `<div class="card"><p>${after.stage ? 'Next step: <b>' + esc(after.stage.next) + '</b>' : 'What next?'}</p>${nextActs.map(x => actForm(req.params.t, x)).join('')}</div>` : '') +
-          `<p><a href="${esc(it.open)}">Open in the dashboard</a></p>`));
+          `<p><a href="${esc(basePath + it.open)}">Open in the dashboard</a></p>`));
       }
       res.status(status || 502).type('html').send(page('Not done', `<div class="card err"><h1>Not done</h1><p>${esc(out.error || 'The action failed')}</p></div>` + back));
     });
@@ -219,7 +220,7 @@ button.primary{background:#0088b0;color:#fff}textarea{width:100%;box-sizing:bord
   // the same validation, audit and notifications as one entered by hand). Returns { status, body }.
   const replay = async (userId, port, method, path, body) => {
     try {
-      const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', 'x-desk-key': loopKey, 'x-desk-user': String(userId) }, body: body ? JSON.stringify(body) : undefined });
+      const r = await fetch(`http://127.0.0.1:${port}${basePath}${path}`, { method, headers: { 'content-type': 'application/json', 'x-desk-key': loopKey, 'x-desk-user': String(userId) }, body: body ? JSON.stringify(body) : undefined });
       return { status: r.status, body: await r.json().catch(() => ({})) };
     } catch (e) { return { status: 502, body: { error: 'Could not run the import: ' + (e.message || e) } }; }
   };

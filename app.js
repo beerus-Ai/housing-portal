@@ -21,8 +21,16 @@ const CSP_BASE = {
 };
 const ORDER = { open: 0, assigned: 1, in_progress: 2, closed: 3 };
 
+// opts (all optional; the defaults are the original single-society portal at '/'):
+//   dbFile, uploadDir, clock, mailer, googleVerify, webauthn, noTimers: as before.
+//   SaaS layer (platform/tenants.js): basePath ('/s/<slug>', used in server-built links and loopback replays),
+//   cookieName / cookiePath (per-tenant session cookie), seed (false: no env admin and no SEED_PASSWORD demo data),
+//   integrations (false: no live WhatsApp/Telegram delivery, webhooks 404, no committee emails; they are wired to
+//   the platform's env, which belongs to the first society only).
 function createApp(opts = {}) {
-  const db = openDb(opts.dbFile);
+  const db = openDb(opts.dbFile, { seed: opts.seed !== false });
+  const basePath = opts.basePath || '';
+  const integrations = opts.integrations !== false;
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
   fs.mkdirSync(uploadDir, { recursive: true });
   const app = express();
@@ -75,8 +83,13 @@ function createApp(opts = {}) {
   app.use(session({
     secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
     resave: false, saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: 'lax', secure: prod, maxAge: 8 * 3600e3 },
+    ...(opts.cookieName ? { name: opts.cookieName } : {}),
+    cookie: { httpOnly: true, sameSite: 'lax', secure: prod, maxAge: 8 * 3600e3, ...(opts.cookiePath ? { path: opts.cookiePath } : {}) },
   }));
+  if (!integrations) {
+    // A tenant society must never receive or send through the platform's own WhatsApp/Telegram numbers.
+    app.use(['/api/whatsapp/webhook', '/api/telegram/webhook', '/api/admin/telegram/set-webhook'], (req, res) => res.status(404).json({ error: 'Not found' }));
+  }
 
   const q = (sql, ...p) => db.prepare(sql).all(...p);
   const one = (sql, ...p) => db.prepare(sql).get(...p);
@@ -85,7 +98,7 @@ function createApp(opts = {}) {
     run('INSERT INTO audit(actor_id,entity,entity_id,action,detail) VALUES(?,?,?,?,?)', actor, entity, id, action, detail || null);
   const notify = (uid, msg) => run('INSERT INTO notifications(user_id,message) VALUES(?,?)', uid, msg);
   // Email desk: emails the committee new items (with action buttons) when nobody has the dashboard open. See email-desk.js.
-  const desk = emailDesk({ q, one, run, log });
+  const desk = emailDesk({ q, one, run, log, basePath, enabled: integrations });
   app.use(desk.quietMiddleware); // demo.js seeding: no outbound email, Telegram or WhatsApp (see email-desk.js)
 
   // ---- WhatsApp and AI workflows (see ai.js). Everything works with no keys: messages are logged and rules answer.
@@ -96,7 +109,7 @@ function createApp(opts = {}) {
     const r = run('INSERT INTO whatsapp_messages(direction,phone,body,user_id,request_id,status) VALUES(?,?,?,?,?,?)', 'out', digits(phone), String(body).slice(0, 1000), userId || null, requestId || null, 'logged');
     const id = Number(r.lastInsertRowid);
     const tok = process.env.WHATSAPP_TOKEN, pid = process.env.WHATSAPP_PHONE_ID;
-    if (tok && pid && digits(phone) && !desk.quiet()) {
+    if (integrations && tok && pid && digits(phone) && !desk.quiet()) {
       fetch('https://graph.facebook.com/v20.0/' + pid + '/messages', {
         method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' },
         body: JSON.stringify({ messaging_product: 'whatsapp', to: digits(phone), type: 'text', text: { body: String(body).slice(0, 1000) } }),
@@ -599,7 +612,7 @@ function createApp(opts = {}) {
   const addAttachments = (entity, id, files) => files.forEach((f, i) => run('INSERT INTO attachments(entity,entity_id,file,position) VALUES(?,?,?,?)', entity, Number(id), f.filename, i));
   const attachmentFiles = (entity, id) => q('SELECT file FROM attachments WHERE entity=? AND entity_id=? ORDER BY position, id', entity, Number(id)).map(a => a.file);
   const attachmentCounts = entity => new Map(q('SELECT entity_id, COUNT(*) AS n FROM attachments WHERE entity=? GROUP BY entity_id', entity).map(a => [a.entity_id, a.n]));
-  const photoUrls = (base, id, n) => Array.from({ length: n }, (_, i) => `/api/${base}/${id}/photos/${i}`);
+  const photoUrls = (base, id, n) => Array.from({ length: n }, (_, i) => `${basePath}/api/${base}/${id}/photos/${i}`); // NerdiQ: tenant prefix
   const photoCount = s => (s ? ` (${s} photo${s === 1 ? '' : 's'})` : '');
   const sendUpload = (res, name) => res.set('Cache-Control', 'private, max-age=3600').sendFile(path.join(uploadDir, path.basename(name)), err => { if (err && !res.headersSent) res.status(404).end(); });
   const REQ_SELECT = `SELECT r.*, u.name AS resident_name, u.flat, v.name AS vendor_name, sa.name AS assignee_name FROM requests r
@@ -1198,7 +1211,7 @@ function createApp(opts = {}) {
     const r = run("INSERT INTO whatsapp_messages(direction,channel,phone,body,user_id,request_id,status) VALUES('out','telegram',?,?,?,?,?)", String(chatId), String(body).slice(0, 1000), userId || null, requestId || null, 'logged');
     const id = Number(r.lastInsertRowid);
     const tok = process.env.TELEGRAM_BOT_TOKEN;
-    if (tok && chatId && !desk.quiet()) {
+    if (integrations && tok && chatId && !desk.quiet()) {
       fetch('https://api.telegram.org/bot' + tok + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ chat_id: chatId, text: String(body).slice(0, 4000) }, extra || {})) })
         .then(x => run('UPDATE whatsapp_messages SET status=? WHERE id=?', x.ok ? 'sent' : 'failed', id)).catch(() => run('UPDATE whatsapp_messages SET status=? WHERE id=?', 'failed', id));
     }
@@ -1549,7 +1562,7 @@ function createApp(opts = {}) {
   require('./modules')(app, { q, one, run, log, notify, auth, admin, str, committeeIds, applyTriage, desk, can, clock: opts.clock });
   require('./nfc')(app, { q, one, run, log, notify, auth, str, creditLimit });
   require('./services')(app, { q, one, run, log, notify, auth, str, committeeIds, creditLimit, istNow: require('./modules').istNow, clock: opts.clock });
-  require('./verify')(app, { db, q, one, run, log, auth, admin, governance, getSetting, mailer: opts.mailer, quiet: desk.quiet });
+  require('./verify')(app, { db, q, one, run, log, auth, admin, governance, getSetting, mailer: opts.mailer, quiet: desk.quiet, basePath });
   require('./charts')(app, { q, auth, admin, slaHours: SLA_HOURS, clock: opts.clock });
   require('./bulk')(app, { q, one, run, log, notify, auth, admin, str, bcrypt, isGov, desk });
   require('./carpool')(app, { q, one, run, log, notify, auth, str, istNow: require('./modules').istNow, clock: opts.clock });
@@ -1571,6 +1584,7 @@ function createApp(opts = {}) {
   app.locals.db = db;
   app.locals.desk = desk;
   app.locals.demo = !!opts.demo; // server.js runs demo.js after listen when this is set (tests opt in the same way)
+  app.locals.basePath = basePath;
   return app;
 }
 module.exports = { createApp };

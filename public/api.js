@@ -1,5 +1,8 @@
 // Front-end API layer: the single place that knows the server's URLs. Both apps call API.* and never build URLs themselves.
 // Every method returns parsed JSON and throws Error(message) (with .status) on failure. Loaded after common.js.
+// Paths below start at the API root; HP.api prefixes the society's base path (NerdiQ: '/s/<slug>', or '' for Sahyadri
+// Heights at '/'), and URL helpers (photoUrl, exportUrl) include HP.base. The platform owner console API
+// (nerdiq routes) is deliberately not part of this client: see docs/saas-platform.md.
 window.API = (() => {
   const call = HP.api;
   const qs = p => { const e = Object.entries(p || {}).filter(([, v]) => v !== '' && v != null); return e.length ? '?' + new URLSearchParams(e) : ''; };
@@ -41,8 +44,8 @@ window.API = (() => {
       get: rid => call('GET', `/api/requests/${id(rid)}`),
       // list and get items carry photos: ['/api/requests/:id/photos/0', ...] (carousel order; [] when none) and has_photo (docs/attachments-api.md)
       create: formData => call('POST', '/api/requests', formData), // multipart: category, title, description, photos (up to 6, JPEG/PNG/WebP, 5 MB each; the old single "photo" still works). 201 {id}; 200 {id, duplicate: true} when the same flat raised a matching open request (same category, same or contained title) in the last 5 minutes; 400 for 7+ photos or any bad file (nothing is kept)
-      photoUrl: rid => `/api/requests/${id(rid)}/photo`, // first photo (older clients)
-      photosUrl: (rid, n) => `/api/requests/${id(rid)}/photos/${id(n)}`, // carousel photo n (0-based), same visibility as the request
+      photoUrl: rid => HP.base + `/api/requests/${id(rid)}/photo`, // first photo (older clients)
+      photosUrl: (rid, n) => HP.base + `/api/requests/${id(rid)}/photos/${id(n)}`, // carousel photo n (0-based), same visibility as the request
       assign: (rid, vendorId) => call('POST', `/api/requests/${id(rid)}/assign`, { vendor_id: vendorId }),
       setStatus: (rid, status, note) => call('POST', `/api/requests/${id(rid)}/status`, { status, note }),
       rate: (rid, rating, comment) => call('POST', `/api/requests/${id(rid)}/rate`, { rating, comment }),
@@ -57,7 +60,7 @@ window.API = (() => {
         for (const f of files || []) fd.append('photos', f, f.name || 'photo');
         return call('POST', '/api/notices', fd);
       },
-      photoUrl: (nid, n) => `/api/notices/${id(nid)}/photos/${id(n)}`, // notice photo n: anyone who can read notices
+      photoUrl: (nid, n) => HP.base + `/api/notices/${id(nid)}/photos/${id(n)}`, // notice photo n: anyone who can read notices
       remove: nid => call('DELETE', `/api/notices/${id(nid)}`),
     },
     notifications: {
@@ -210,7 +213,7 @@ window.API = (() => {
       setLease: (uid, body) => call('PUT', `/api/admin/users/${id(uid)}/lease`, body),
       stats: () => call('GET', '/api/admin/stats'),
       audit: () => call('GET', '/api/admin/audit'),
-      exportUrl: '/api/admin/export.csv',
+      exportUrl: HP.base + '/api/admin/export.csv',
       workers: () => call('GET', '/api/admin/workers'), // [{ id, name, role: 'security'|'housekeeping'|'maintenance'|'gardener'|'other', phone, shift, status: 'active'|'inactive', notes }]
       addWorker: body => call('POST', '/api/admin/workers', body),
       updateWorker: (wid, body) => call('PUT', `/api/admin/workers/${id(wid)}`, body),

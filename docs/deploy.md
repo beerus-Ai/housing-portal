@@ -40,6 +40,8 @@ Open http://localhost:8081. Services: `postgres` (16, volume `pgdata`), `backend
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_WEBHOOK_SECRET` | Node | WhatsApp intake (built, not connected) |
 | `SEED_PASSWORD`, `SEED_TELEGRAM_PHONE`, `SEED_TELEGRAM_ID` | Node | demo only: role accounts, vendors and the Telegram tester are recreated at every start |
 | `DEMO_DATA` | Node | demo only: with `SEED_PASSWORD` set, synthetic demo data for every module is rebuilt at start (`docs/demo-data.md`); `0` turns it off, `1` turns it on without `SEED_PASSWORD` |
+| `PLATFORM_DB`, `TENANTS_DIR` | Node | NerdiQ: customer registry and the per-society databases ([saas-platform](saas-platform.md)) |
+| `NERDIQ_OWNER_EMAIL`, `NERDIQ_OWNER_PASSWORD`, `NERDIQ_TOTP_SECRET` | Node | NerdiQ owner console at `/nerdiq` (404 when unset in production) |
 
 Google sign-in is off by default; to enable it, swap in the Google CSP lines in `frontend/nginx.conf.template` (Java stack) and set the client id in the admin Sign-in settings.
 
@@ -48,7 +50,7 @@ Google sign-in is off by default; to enable it, swap in the Google CSP lines in 
 - Branch: `feat/HSP-28-admin-overview`, auto-deployed. To deploy, fast-forward it to `main`: `git push origin origin/main:feat/HSP-28-admin-overview`. Last deployed: `3d732f5` (2026-11-25).
 - Deploy: push to that branch. If auto-deploy is off, use Manual Deploy > Deploy latest commit.
 - Admin password: the generated `ADMIN_PASSWORD` under the service's Environment tab.
-- Free plan: the first request after sleep takes about 50 s, and the SQLite database and uploads reset on sleep and redeploy. `SEED_*` recreates the demo accounts. For durable data, use a paid plan with the disk block in `render.yaml` (`DB_FILE=/var/data/portal.db`, `UPLOAD_DIR=/var/data/uploads`).
+- Free plan: the first request after sleep takes about 50 s, and the SQLite database and uploads reset on sleep and redeploy. `SEED_*` recreates the demo accounts. For durable data, use a paid plan with the disk block in `render.yaml` (`DB_FILE=/var/data/portal.db`, `UPLOAD_DIR=/var/data/uploads`, `PLATFORM_DB=/var/data/platform.db`, `TENANTS_DIR=/var/data/tenants`). NerdiQ: the wipe also removes every other society and the customer list; do not onboard real customers on the free plan ([saas-platform](saas-platform.md)).
 - n8n: import `n8n/message-classifier.json` and `n8n/admin-email-desk.json`, connect credentials, publish, and set `CLASSIFY_WEBHOOK_URL` and `ADMIN_EMAIL_WEBHOOK_URL` (see `n8n/README.md`). The current n8n account is a trial and has to be moved.
 
 ## Backup and restore

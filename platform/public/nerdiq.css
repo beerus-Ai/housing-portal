@@ -1,0 +1,37 @@
+/* NerdiQ console: portal design tokens (css/tokens.css, css/ds.css) plus a few layout rules. No inline styles (CSP). */
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
+.nq-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: var(--color-accent-900, #0a303e); color: #fff; }
+.nq-brand { font-family: var(--font-heading); font-size: 20px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; }
+.nq-sub { font-size: 13px; font-weight: 500; opacity: .75; }
+.nq-who { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }
+.nq-who .btn { color: #fff; }
+.nq-main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 20px; }
+.nq-card { background: var(--color-surface); border-radius: var(--radius-card, 14px); box-shadow: var(--shadow-sm); padding: 20px; }
+.nq-card h1, .nq-card h2 { font-family: var(--font-heading); margin: 0 0 12px; }
+.nq-card h1 { font-size: 22px; } .nq-card h2 { font-size: 17px; }
+.nq-login { max-width: 420px; margin: 8vh auto 0; width: 100%; box-sizing: border-box; }
+.nq-form { display: grid; gap: 12px; }
+.nq-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.nq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nq-spread { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.nq-muted { color: color-mix(in srgb, var(--color-text) 65%, transparent); font-size: 13px; }
+.nq-kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.nq-kpi { background: var(--color-surface); border-radius: var(--radius-tile, 12px); box-shadow: var(--shadow-sm); padding: 14px 16px; }
+.nq-kpi b { display: block; font-family: var(--font-heading); font-size: 26px; }
+.nq-table-wrap { overflow-x: auto; }
+.nq-bar { height: 8px; border-radius: 99px; background: var(--color-neutral-100, #eee); overflow: hidden; min-width: 90px; }
+.nq-bar > span { display: block; height: 100%; background: var(--color-accent); }
+.nq-bar.w0 > span { width: 0; } .nq-bar.w1 > span { width: 16.6%; } .nq-bar.w2 > span { width: 33.3%; } .nq-bar.w3 > span { width: 50%; }
+.nq-bar.w4 > span { width: 66.6%; } .nq-bar.w5 > span { width: 83.3%; } .nq-bar.w6 > span { width: 100%; }
+.nq-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.nq-steps li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: var(--radius-control, 8px); background: color-mix(in srgb, var(--color-text) 4%, transparent); }
+.nq-steps li.done { background: var(--color-accent-100); }
+.nq-secret { font-family: ui-monospace, Consolas, monospace; font-size: 18px; letter-spacing: .04em; padding: 10px 12px; border-radius: 8px; background: var(--color-accent-100); user-select: all; word-break: break-all; }
+.nq-warn { border-left: 4px solid var(--color-accent-2, #c35); }
+.tag-live { background: var(--color-accent-100); color: var(--color-accent-800); }
+.tag-onboarding { background: var(--color-neutral-100); color: var(--color-neutral-800); }
+.tag-suspended { background: #fde3e3; color: #8c1d2e; }
+.nq-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #201e1d; color: #fff; padding: 10px 16px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.nq-toast.show { opacity: 1; }
+.nq-toast.err { background: #8c1d2e; }
+.nq-hidden { display: none; }

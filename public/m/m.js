@@ -4,7 +4,7 @@
     statusTag, stepper, stars, noticeIcon, photoSlot, residentSummary, adminSummary, ring, rid, SOCIETY, leaseInfo } = HP;
   const EMERGENCY_TYPES = HP.EMERGENCY_TYPES || [];
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/m/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register(HP.base + '/m/sw.js').catch(() => {});
   const app = $('#app');
   const S = { me: null, leaseId: null, tab: 'home', sub: null, selId: null, cat: 'plumbing', rtype: 'family', regType: 'owner', mode: 'login', sheet: null, note: '', pf: null, emgActive: 0, idx: { reqs: [], notices: [] } };
   const isAdmin = () => S.me.role === 'admin';
@@ -115,7 +115,7 @@
     if (webOnly()) {
       app.innerHTML = `<div class="phone"><main class="screen" id="screen">${HP.maintBanner(S.settings)}<h1 class="am-h1">Hello, ${esc(firstName(S.me.name))}</h1>
         <div class="m-card"><h3>Use the web app</h3><p style="margin:0">The ${esc(positionLabel(S.me))} screens (support queue, system health, backups) are on the web app. It works on a phone too.</p>
-        <a class="btn btn-primary btn-lg" href="/?web">${ic('browser')}Open the web app</a></div><button class="btn btn-secondary btn-lg" data-act="logout">${ic('sign-out')}Sign out</button></main></div>`;
+        <a class="btn btn-primary btn-lg" href="${HP.base}/?web">${ic('browser')}Open the web app</a></div><button class="btn btn-secondary btn-lg" data-act="logout">${ic('sign-out')}Sign out</button></main></div>`;
       return;
     }
     if (isGuard() && !['gate', 'parcels', 'gatelog', 'profile', 'help', 'support', 'mycard'].includes(S.tab)) { S.tab = 'gate'; S.sub = null; }
@@ -340,7 +340,7 @@
 
     async menu() {
       const groups = menuGroups().map(([t, items]) => [t, items.filter(i => i[4])]).filter(g => g[1].length);
-      screen(`<h1 class="am-h1">Menu</h1>${groups.map(([t, items]) => `<section class="am-sec"><h2 class="am-h2">${esc(t)}</h2>${items.map(([i, l, d, k]) => `<button class="am-list" data-act="${TABBY.includes(k) && isAdmin() ? 'tab' : 'quick'}" data-tab="${esc(k)}" data-k="${esc(k)}"><span class="am-li">${ic(i)}</span><span class="col grow" style="gap:0;text-align:left"><b>${esc(l)}</b><span class="muted sm">${esc(d)}</span></span>${ic('caret-right')}</button>`).join('')}</section>`).join('')}${isAdmin() ? `<a class="am-list" href="/?web"><span class="am-li">${ic('browser')}</span><span class="col grow" style="gap:0;text-align:left"><b>Committee tools on the web</b><span class="muted sm">Cost approvals, reports, attendance, accounts</span></span>${ic('caret-right')}</a>` : ''}<button class="am-list" data-act="logout"><span class="am-li">${ic('sign-out')}</span><span class="col grow" style="gap:0;text-align:left"><b>Sign out</b><span class="muted sm">${esc(S.me.name)}</span></span></button>`);
+      screen(`<h1 class="am-h1">Menu</h1>${groups.map(([t, items]) => `<section class="am-sec"><h2 class="am-h2">${esc(t)}</h2>${items.map(([i, l, d, k]) => `<button class="am-list" data-act="${TABBY.includes(k) && isAdmin() ? 'tab' : 'quick'}" data-tab="${esc(k)}" data-k="${esc(k)}"><span class="am-li">${ic(i)}</span><span class="col grow" style="gap:0;text-align:left"><b>${esc(l)}</b><span class="muted sm">${esc(d)}</span></span>${ic('caret-right')}</button>`).join('')}</section>`).join('')}${isAdmin() ? `<a class="am-list" href="${HP.base}/?web"><span class="am-li">${ic('browser')}</span><span class="col grow" style="gap:0;text-align:left"><b>Committee tools on the web</b><span class="muted sm">Cost approvals, reports, attendance, accounts</span></span>${ic('caret-right')}</a>` : ''}<button class="am-list" data-act="logout"><span class="am-li">${ic('sign-out')}</span><span class="col grow" style="gap:0;text-align:left"><b>Sign out</b><span class="muted sm">${esc(S.me.name)}</span></span></button>`);
     },
 
     async vehicles() {

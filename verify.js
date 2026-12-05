@@ -18,7 +18,7 @@ module.exports = function mountVerify(app, c) {
   if (!q('PRAGMA table_info(users)').some(x => x.name === 'email_verified_at')) db.exec('ALTER TABLE users ADD COLUMN email_verified_at TEXT');
 
   const required = () => getSetting('require_email_verified') === '1';
-  const baseUrl = req => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || (req ? `${req.protocol}://${req.get('host')}` : 'http://localhost:' + (process.env.PORT || 3000))).replace(/\/$/, '');
+  const baseUrl = req => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || (req ? `${req.protocol}://${req.get('host')}` : 'http://localhost:' + (process.env.PORT || 3000))).replace(/\/$/, '') + (c.basePath || '');
   const society = () => getSetting('society_name') || 'Sahyadri Heights';
 
   // Default mailer: the n8n webhook, else the server log (development only). Tests pass their own via createApp({ mailer }).
@@ -62,13 +62,13 @@ module.exports = function mountVerify(app, c) {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
     const v = one("SELECT v.*, u.name, u.email_verified_at FROM email_verifications v JOIN users u ON u.id=v.user_id WHERE v.token_hash=?", sha(req.params.token));
     if (!v || v.used_at || v.expires_at < one("SELECT datetime('now') AS n").n) {
-      if (v && v.email_verified_at) return res.type('html').send(page('Email confirmed', `<div class="card"><h1>Your email is already confirmed</h1><p><a href="/">Open the portal</a></p></div>`));
-      return res.status(400).type('html').send(page('Link expired', `<div class="card bad"><h1>This link has expired or was already used</h1><p>Sign in, or ask for a new link on the sign-in page ("Resend confirmation email").</p><p><a href="/">Open the portal</a></p></div>`));
+      if (v && v.email_verified_at) return res.type('html').send(page('Email confirmed', `<div class="card"><h1>Your email is already confirmed</h1><p><a href="${esc((c.basePath || '') + '/')}">Open the portal</a></p></div>`));
+      return res.status(400).type('html').send(page('Link expired', `<div class="card bad"><h1>This link has expired or was already used</h1><p>Sign in, or ask for a new link on the sign-in page ("Resend confirmation email").</p><p><a href="${esc((c.basePath || '') + '/')}">Open the portal</a></p></div>`));
     }
     run("UPDATE email_verifications SET used_at=datetime('now') WHERE id=?", v.id);
     run("UPDATE users SET email_verified_at=datetime('now') WHERE id=? AND email_verified_at IS NULL", v.user_id);
     log(v.user_id, 'user', v.user_id, 'email_verified', '');
-    res.type('html').send(page('Email confirmed', `<div class="card"><h1>Thank you, ${esc(v.name)}. Your email is confirmed.</h1><p>The committee will review your registration. You will be able to sign in once it is approved.</p><p><a href="/">Open the portal</a></p></div>`));
+    res.type('html').send(page('Email confirmed', `<div class="card"><h1>Thank you, ${esc(v.name)}. Your email is confirmed.</h1><p>The committee will review your registration. You will be able to sign in once it is approved.</p><p><a href="${esc((c.basePath || '') + '/')}">Open the portal</a></p></div>`));
   });
 
   // Ask for a new link. Always the same answer, so it does not reveal who is registered; at most one email per 5 minutes.
