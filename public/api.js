@@ -111,6 +111,19 @@ window.API = (() => {
       removeSlot: sid => call('DELETE', `/api/parking/${id(sid)}`),
     },
     lease: { get: () => call('GET', '/api/lease') },
+    // Rent over UPI (docs/rent-api.md; Node, web, /m/ and Flutter only). No gateway: the tenant pays in their UPI app and
+    // sends the UTR + a receipt screenshot; the owner confirms. Bill status: 'due' | 'submitted' | 'paid'.
+    rent: {
+      get: () => call('GET', '/api/rent'), // tenant: { role:'tenant', flat, today, terms: { rent_amount, rent_due_day, rent_start, lease_start, lease_end }|null, payee: { payee_name, vpa, has_qr, qr_read, qr_url }|null, current: bill|null, bills: [bill] } · owner: { role:'owner', flat, today, payee, tenants: [{ id, name, terms, has_lease, current, bills }], to_confirm: [bill] } · family and others 403. bill: { id, tenant_id, tenant_name, flat, period 'YYYY-MM', month 'Dec 2026', amount, due_date, status, overdue, utr, paid_on, app_status, app_status_verified: false, submitted_at, confirmed_at, confirmed_by_name, reject_reason, receipt_url, upi_link (tenant, while due), note }
+      setPayee: form => call('PUT', '/api/rent/payee', form), // flat owner: FormData { vpa?, payee_name?, qr? (image, 2 MB), remove_qr? } -> { payee, qr_read, from_qr }; 400 bad UPI ID / bank account / QR and typed UPI ID disagree / no UPI ID found
+      qrUrl: () => HP.url('/api/rent/payee/qr'), // the owner's uploaded QR image (owner and tenants of the flat)
+      setTerms: (tenantId, body) => call('PUT', `/api/rent/terms/${id(tenantId)}`, body), // owner of the tenant's flat or committee: { rent_amount, rent_due_day (1..28), rent_start? 'YYYY-MM' } -> { terms }; 409 no lease yet
+      submit: (billId, form) => call('POST', `/api/rent/bills/${id(billId)}/submit`, form), // tenant: FormData { utr (6..35 letters/digits), paid_on 'YYYY-MM-DD', receipt (image, 5 MB), app_status? } -> bill; 409 duplicate UTR or not due
+      confirm: billId => call('POST', `/api/rent/bills/${id(billId)}/confirm`), // flat owner: submitted -> paid
+      reject: (billId, reason) => call('POST', `/api/rent/bills/${id(billId)}/reject`, { reason }), // flat owner: submitted -> due, tenant told
+      receiptUrl: billId => HP.url(`/api/rent/bills/${id(billId)}/receipt`), // tenant, flat owner, head or sysadmin
+      overview: () => call('GET', '/api/admin/rent'), // committee, read-only: { month, rows: [{ tenant_id, tenant_name, flat, has_lease, rent_amount, rent_due_day, payee: { payee_name, vpa (masked) }|null, this_month, unpaid, waiting, last_paid, receipts? (head/sysadmin) }], totals }
+    },
     // Email verification at onboarding (docs/email-verification-api.md). POST /api/register also returns email_verification: 'sent'|'unavailable'.
     verifyEmail: {
       resend: email => call('POST', '/api/verify-email/resend', { email }), // anyone: always { ok, message } (does not reveal accounts); at most 1 email per 5 min

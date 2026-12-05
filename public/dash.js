@@ -13,9 +13,11 @@
     const t = S.me.resident_type;
     const [reqs, notices, sv, md] = await Promise.all([API.requests.list(), API.notices.list().catch(() => []),
       RAPI.svc.summary().catch(() => ({})), RAPI.mod.summary().catch(() => ({}))]);
+    const rent = window.HPRent ? await HPRent.forYou(S.me).catch(() => []) : []; // docs/rent-api.md: rent due, or payments to confirm
     D.reqs = reqs; D.notices = notices;
     const open = reqs.filter(isOpen), toRate = reqs.filter(r => r.can_rate);
     const items = [];
+    items.push(...rent);
     toRate.slice(0, 1).forEach(r => items.push({ icon: 'star', text: `Rate the work: ${r.title}`, sub: `${rid(r)} is resolved. Your rating closes it.`, page: 'requests', sel: r.id, act: 'open', tone: 'warn', cta: 'Rate' }));
     if (sv.parcels_waiting) items.push({ icon: 'package', text: `${sv.parcels_waiting} parcel${sv.parcels_waiting > 1 ? 's' : ''} waiting at the gate`, sub: 'Collect from the security desk', page: 'parcels', tone: 'warn', cta: 'See' });
     if (sv.shop_ready) items.push({ icon: 'shopping-bag', text: 'Your tuck shop order is ready', sub: 'On its way to your door', page: 'shop' });
