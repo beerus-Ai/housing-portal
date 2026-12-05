@@ -71,7 +71,7 @@ async function boot() {
     owner: users['owner@x.test'], family: users['family@x.test'], tenant: users['tenant@x.test'], maint: users['maint@x.test'],
     guard: users['guard@x.test'], shop: users['shop@x.test'],
   };
-  return { c, id, client, login, close: () => server.close() };
+  return { app, c, id, client, login, close: () => server.close() };
 }
 
 // Fixture shared by the rows: one item of each module, created by the role that owns it.
@@ -206,6 +206,15 @@ const ROWS = [
   ['POST business listing', 'POST', () => '/api/business', (f, r) => ({ name: 'Tiffins ' + r, category: 'food', description: 'Lunch boxes', phone: '9800000000', hours: 'Noon' }), only(RES, 201)],
   ['POST business decide', 'POST', f => `/api/business/${f.biz}/decide`, () => ({ decision: 'approve' }), only(COM, 200),
     async (t, f, r) => ({ biz: (await t.c.owner('POST', '/api/business', { name: 'Shop ' + r, category: 'other', description: 'x', phone: '9800000000', hours: 'x' })).body.id })],
+  // ---------- sponsored cards (docs/ads-api.md): residents get a card (none here: a plain app is premium); the head or
+  // sysadmin sees and hides. Ads are created only by the NerdiQ owner, so the fixture writes one straight to the DB.
+  ['GET ads for a placement', 'GET', () => '/api/ads?placement=home', null, only(RES, 200)],
+  ['POST ad click (premium: no ads)', 'POST', f => `/api/ads/${f.ad}/click`, () => ({}), only(RES, 404),
+    async t => ({ ad: Number(t.app.locals.db.prepare("INSERT INTO ads(sponsor,headline,body,placement) VALUES('Test sponsor','Headline','Body','home')").run().lastInsertRowid) })],
+  ['GET admin ads', 'GET', () => '/api/admin/ads', null, only(GOV, 200)],
+  ['POST admin ad hide', 'POST', f => `/api/admin/ads/${f.ad}/hide`, () => ({ reason: 'Not for our society' }), only(GOV, 200),
+    async t => ({ ad: Number(t.app.locals.db.prepare("INSERT INTO ads(sponsor,headline,body,placement) VALUES('Test sponsor','Headline','Body','home')").run().lastInsertRowid) })],
+  ['POST admin ad create (no such route)', 'POST', () => '/api/admin/ads', () => ({ sponsor: 'X', headline: 'Y', body: 'Z', placement: 'home' }), expect(404)],
   // ---------- daycare (the committee registers providers, decides and marks; residents enrol)
   ['GET daycare providers', 'GET', () => '/api/daycare/providers', null, only([...RES, ...COM], 200)],
   ['POST daycare provider', 'POST', () => '/api/daycare/providers', (f, r) => ({ name: 'Creche ' + r, age_min: 1, age_max: 5, capacity: 5, hours: '9-5', fee_month: 5000, location: 'Clubhouse', phone: '9800000000' }), only(COM, 201)],

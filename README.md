@@ -43,6 +43,7 @@ Word, PDF, PowerPoint and Excel versions of the requirements are in [`Requiremen
 | [attachments-api](docs/attachments-api.md) | Photo carousels on requests and notices (up to 6 photos), file access rules, zoom viewer |
 | [deploy](docs/deploy.md) | Hosting, Docker, database export |
 | [saas-platform](docs/saas-platform.md) | NerdiQ SaaS: one database per society, `/s/<slug>/`, owner console at `/nerdiq` |
+| [ads-api](docs/ads-api.md) | Plans (Basic free with sponsored cards, Standard and Premium ad-free), first-party ads, committee hide, aggregate counts |
 | [test plan](docs/testing/test-plan.md), [test cases](docs/testing/test-cases.md), [results](docs/testing/test-results.md), [defects](docs/testing/defect-log.md), [acceptance](docs/testing/acceptance-plan.md), [agent test log](docs/testing/agent-test-log.md), [agent test report 28 Nov](docs/testing/agent-test-report-2026-11-28.md) | Testing |
 | [process-flows](docs/process-flows/README.md) | BPMN for Signavio |
 | [demo-script](docs/demo-script.md) | Demo walk-through |

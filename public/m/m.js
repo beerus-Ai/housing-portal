@@ -132,6 +132,7 @@
     const fab = !isAdmin() && !isGuard() && !isStaff() && !isProv() && !S.sub && !S.selId && ['home', 'requests', 'emergency', 'alerts', 'menu'].includes(S.tab) ? `<button class="fab" data-act="quick" data-k="raise" aria-label="New request">${ic('plus')}</button>` : '';
     app.innerHTML = `<div class="phone">${HP.liveBadge()}<main class="screen" id="screen"></main>${fab}<nav class="tabbar ${tabs.length > 4 ? 'five' : tabs.length < 4 ? 'three' : ''}" aria-label="Main">${bar}</nav></div>`;
     try { await (S.sub ? SUB[S.sub] : SCREENS[S.tab])(); } catch (e) { $('#screen').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    if (window.HPAds) await HPAds.mobile(S); // sponsored card on the free Basic plan, residents only (public/ads.js)
   }
   const screen = h => { $('#screen').innerHTML = HP.maintBanner(S.settings) + h; wirePhotos(); };
 

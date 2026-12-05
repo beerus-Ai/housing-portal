@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { DatabaseSync } = require('node:sqlite');
 const { createApp } = require('../app');
-const { STEPS, PLANS } = require('./db');
+const { STEPS, PLANS, LEGACY_PLANS } = require('./db');
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/; // 3..40, lowercase a-z 0-9 and '-', no leading/trailing '-'
 const RESERVED = new Set(['api', 'app', 'admin', 'nerdiq', 'static', 'assets', 'www', 'new', 'test', 'demo', 'm']);
@@ -35,10 +35,13 @@ module.exports = function tenants({ pdb, main, mainDbFile, tenantsDir, appOpts =
     const app = createApp({
       ...appOpts, dbFile: t.db_file, uploadDir: path.join(tenantsDir, t.slug + '-uploads'),
       basePath: base, cookieName: cookieFor(t.slug), cookiePath: base, seed: false, integrations: false, demo: false,
+      plan: () => planOf(t.slug), // read live from the platform DB, so a plan change in the console shows at once
     });
     apps.set(t.slug, app);
     return app;
   };
+  // The society's plan as the tenant app sees it: basic | standard | premium (old 'founding'/'trial' rows mapped).
+  const planOf = slug => { const r = one('SELECT plan FROM tenants WHERE slug=?', String(slug || '')); const p = r && r.plan; return PLANS.includes(p) ? p : LEGACY_PLANS[p] || 'premium'; };
   const steps = id => {
     const done = Object.fromEntries(q('SELECT step, done_at, note FROM tenant_steps WHERE tenant_id=?', id).map(r => [r.step, r]));
     return STEPS.map(s => ({ step: s, done_at: (done[s] && done[s].done_at) || null, note: (done[s] && done[s].note) || null }));
@@ -53,11 +56,14 @@ module.exports = function tenants({ pdb, main, mainDbFile, tenantsDir, appOpts =
     if (!t) {
       let name = 'Sahyadri Heights';
       try { const r = main.locals.db.prepare("SELECT value FROM settings WHERE key='society_name'").get(); if (r && r.value) name = r.value; } catch { /* default */ }
-      const id = Number(run("INSERT INTO tenants(slug,name,status,plan,contact_role,db_file,live_at) VALUES(?,?,'live','founding','Committee',?,datetime('now'))", FOUNDER, name, file).lastInsertRowid);
+      const id = Number(run("INSERT INTO tenants(slug,name,status,plan,contact_role,db_file,live_at) VALUES(?,?,'live','premium','Committee',?,datetime('now'))", FOUNDER, name, file).lastInsertRowid);
       for (const s of STEPS) markStep(id, s, true, 'Existing society (customer #1)');
       audit('system', 'tenant_registered', id, 'Customer #1 registered at boot');
       t = one('SELECT * FROM tenants WHERE id=?', id);
     } else if (t.db_file !== file) run('UPDATE tenants SET db_file=? WHERE id=?', file, t.id); // DB_FILE moved: follow it
+    for (const [old, now] of Object.entries(LEGACY_PLANS)) { // plans before 2026-12-05: founding -> premium, trial -> standard
+      for (const x of q('SELECT id FROM tenants WHERE plan=?', old)) { run('UPDATE tenants SET plan=? WHERE id=?', now, x.id); audit('system', 'tenant_plan', x.id, `${old} -> ${now} (plan names of 2026-12-05)`); }
+    }
     for (const x of q('SELECT * FROM tenants WHERE slug!=?', FOUNDER)) {
       try { appFor(x); } catch (e) { console.error(`[nerdiq] tenant ${x.slug} failed to start: ${e.message}`); }
     }
@@ -91,7 +97,7 @@ module.exports = function tenants({ pdb, main, mainDbFile, tenantsDir, appOpts =
   // New customer: its own DB file, the society name, and one committee sysadmin with a temporary password.
   const provision = (b, who) => {
     const name = String(b.name || '').trim().slice(0, 120), slug = String(b.slug || '').trim().toLowerCase();
-    const plan = String(b.plan || 'standard'), contactRole = String(b.contact_role || '').trim().slice(0, 60) || null;
+    const plan = String(b.plan || 'basic'), contactRole = String(b.contact_role || '').trim().slice(0, 60) || null;
     const flats = b.flats_estimate === '' || b.flats_estimate == null ? null : Number(b.flats_estimate);
     const adminEmail = String(b.admin_email || `admin@${slug}.example`).trim().toLowerCase().slice(0, 200);
     const adminName = String(b.admin_name || 'Committee Admin').trim().slice(0, 100) || 'Committee Admin';
@@ -150,6 +156,17 @@ module.exports = function tenants({ pdb, main, mainDbFile, tenantsDir, appOpts =
     audit(who, suspend ? 'tenant_suspended' : 'tenant_resumed', t.id, `${t.status} -> ${next}`);
     return { status: 200, tenant: shape(get(slug), true) };
   };
+  // Plan change by the owner. Basic shows sponsored cards to residents; Standard and Premium are ad-free.
+  const setPlan = (slug, plan, who) => {
+    const t = get(slug);
+    if (!t) return { status: 404, error: 'No such customer' };
+    plan = String(plan || '');
+    if (!PLANS.includes(plan)) return { status: 400, error: 'Plan must be one of ' + PLANS.join(', ') };
+    if (t.plan === plan) return { status: 409, error: 'Already on ' + plan };
+    run('UPDATE tenants SET plan=? WHERE id=?', plan, t.id);
+    audit(who, 'tenant_plan', t.id, `${t.plan} -> ${plan}`);
+    return { status: 200, tenant: shape(get(slug), true) };
+  };
 
   // ---- request routing
   const pausedHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portal paused</title>
@@ -192,7 +209,7 @@ module.exports = function tenants({ pdb, main, mainDbFile, tenantsDir, appOpts =
     next();
   };
 
-  return { boot, get, list, shape, provision, setStep, setSuspended, dispatch, founderGate, appFor, audit, q, FOUNDER, SLUG_RE, PAUSED };
+  return { boot, get, list, shape, provision, setStep, setSuspended, setPlan, planOf, dispatch, founderGate, appFor, audit, q, FOUNDER, SLUG_RE, PAUSED };
 };
 module.exports.cookieFor = cookieFor;
 module.exports.SLUG_RE = SLUG_RE;

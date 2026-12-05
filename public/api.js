@@ -134,6 +134,16 @@ window.API = (() => {
       decide: (qid, decision) => call('POST', `/api/carpool/requests/${id(qid)}/decide`, { decision }), // driver: 'accept'|'decline'; 409 not enough seats
       withdraw: qid => call('POST', `/api/carpool/requests/${id(qid)}/cancel`), // rider: pending or accepted seat
     },
+    // Sponsored cards on the free Basic plan (docs/ads-api.md). Created and paused only by the NerdiQ owner (console).
+    ads: {
+      get: placement => call('GET', '/api/ads' + qs({ placement })), // resident: 'home'|'notices'|'requests'|'shop' -> { plan, ads, ad: { id, sponsor, headline, body, image_url|null, link: { kind: 'business', id, label }|{ kind: 'url', url, host }|null, placement }|null }; 403 other roles
+      click: aid => call('POST', `/api/ads/${id(aid)}/click`), // resident: aggregate count per ad per day (no user id) -> { ok }
+      admin: { // committee head or sysadmin
+        list: () => call('GET', '/api/admin/ads'), // { plan, ads, list: [ad + { image, uploaded_image, raw_link, starts_on, ends_on, active, state: running|paused|hidden|ended|scheduled, sample, hidden, hidden_at, hidden_reason, totals: { impressions, clicks } }] }
+        hide: (aid, reason) => call('POST', `/api/admin/ads/${id(aid)}/hide`, { reason }), // reason required; 409 already hidden
+        unhide: aid => call('POST', `/api/admin/ads/${id(aid)}/unhide`),
+      },
+    },
     // Neighbourhood business directory (docs/business-api.md): residents list, the committee moderates, residents rate 1-5.
     business: {
       list: (p = {}) => call('GET', '/api/business' + qs(p)), // resident or committee, { category?, q?, status? ('all', committee) } -> [{ id, name, category, description, phone|null, hours, website, run_by_resident, status: pending|approved|rejected|removed|withdrawn, reason, mine, listed_by: { name, flat }, rating: { count, average|null }, my_review: { stars, review }|null, reviews: [{ name, flat, stars, review, updated_at }] }]
