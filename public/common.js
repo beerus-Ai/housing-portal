@@ -577,7 +577,23 @@ window.HP = (() => {
     return { open, close, isOpen };
   })();
 
-  return { base, url, sound, soundBtn, $, esc, ic, toast, api, guard, CATS,
+  // Phone as a card (docs/nfc-api.md): a resident's Android phone emulates an NDEF tag whose record carries
+  // `sahyadri:pass/<token>`. Readers send the token, never the phone's NFC ID (it is random and changes every tap).
+  // phonePass(v): the token if v is one (P + 32 base32 characters, never a valid card number), else ''.
+  const phonePass = v => { const t = String(v == null ? '' : v).trim().toUpperCase(); return /^P[A-Z2-7]{32}$/.test(t) ? t : ''; };
+  const passFromNdef = message => {
+    for (const r of (message && message.records) || []) {
+      let s = '';
+      try { s = new TextDecoder().decode(r.data); } catch { continue; }
+      const m = s.match(/sahyadri:pass\/(P[A-Z2-7]{32})/i);
+      if (m) return m[1].toUpperCase();
+    }
+    return '';
+  };
+  // What a Web NFC reading means: a phone pass if the tag carries one, otherwise the card serial number.
+  const nfcValue = e => passFromNdef(e && e.message) || (e && e.serialNumber) || '';
+
+  return { base, url, sound, phonePass, passFromNdef, nfcValue, soundBtn, $, esc, ic, toast, api, guard, CATS,
     MAX_PHOTOS, photoList, photoPicker, photoPicks, clearPhotos, carousel, photoThumb, lightbox: lb, catLabel, catIcon, TYPE, dt, day, stamp, hoursOld, ageLabel, isOpen, overdue, todayLabel, initials, firstName, greeting, hero, heroStrip, notifier, kebab, cardPanel,
     STEP_DEF, stageOf, statusTag, stepper, stars, noticeIcon, photoSlot, residentSummary, adminSummary, ring, fileToUpload, rid, SOCIETY, EMERGENCY_TYPES, CONTACT_ICONS, qrSvg, logo, dateLong, leaseInfo, live, liveBadge,
     POSITION, positionLabel, isGov, PROGRESS, progressLabel, rupees, costTag, updatesList, updatePhotoUrl, TICKET_KINDS, ticketTag, maintBanner, whenText, RAPI };

@@ -152,7 +152,7 @@ function createApp(opts = {}) {
 
   // Session is bound to the current password hash, so a password reset signs the user out everywhere.
   const pwFp = u => crypto.createHash('sha256').update(u.password_hash).digest('hex').slice(0, 16);
-  const COMMON_PATH = (p, m) => (m === 'GET' && ['/api/me', '/api/me/card', '/api/pulse', '/api/help/guides'].includes(p)) || (m === 'POST' && (p === '/api/me/password' || p === '/api/me/card/freeze')) || p === '/api/notifications' || p.startsWith('/api/notifications/') || p === '/api/support' || p.startsWith('/api/support/') || /^\/api\/me\/(2fa|passkeys)(\/|$)/.test(p) || // sign-in security (auth-2fa.js) is for every role
+  const COMMON_PATH = (p, m) => (m === 'GET' && ['/api/me', '/api/me/card', '/api/pulse', '/api/help/guides'].includes(p)) || (m === 'POST' && (p === '/api/me/password' || p === '/api/me/card/freeze' || p === '/api/me/phone-pass')) || p === '/api/notifications' || p.startsWith('/api/notifications/') || p === '/api/support' || p.startsWith('/api/support/') || /^\/api\/me\/(2fa|passkeys)(\/|$)/.test(p) || // sign-in security (auth-2fa.js) is for every role
 
     p === '/api/chat' || p.startsWith('/api/chat/'); // chat (chat.js): every signed-in role; chat.js limits neighbour routes to residents
   const auth = (req, res, next) => {
@@ -1560,7 +1560,7 @@ function createApp(opts = {}) {
 
   require('./roles')(app, { db, q, one, run, log, notify, notifyReq, auth, admin, governance, posOf, isGov, canApproveCost, hasHead, committeeIds, canSee, canReopen, shape, str, upload, validImage, uploadDir, approvalLimit, getSetting, getMaintenance, REQ_SELECT, REOPEN_DAYS, bcrypt });
   require('./modules')(app, { q, one, run, log, notify, auth, admin, str, committeeIds, applyTriage, desk, can, clock: opts.clock });
-  require('./nfc')(app, { q, one, run, log, notify, auth, str, creditLimit });
+  require('./nfc')(app, { q, one, run, log, notify, auth, str, creditLimit, clock: opts.clock });
   require('./services')(app, { q, one, run, log, notify, auth, str, committeeIds, creditLimit, istNow: require('./modules').istNow, clock: opts.clock });
   require('./verify')(app, { db, q, one, run, log, auth, admin, governance, getSetting, mailer: opts.mailer, quiet: desk.quiet, basePath });
   require('./charts')(app, { q, auth, admin, slaHours: SLA_HOURS, clock: opts.clock });

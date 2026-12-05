@@ -10,6 +10,7 @@ Since 2026-12-05 the tuck shop and laundry take **cash, UPI or wallet** only. Bu
 - Card numbers use the same rule as `nfc.js` `normSerial`: upper-case hex, separators dropped.
 - A resident can **freeze** their own card, for example when it is lost. A frozen card is refused everywhere a card is accepted, with `403 {"error":"This card is frozen. Its owner can unfreeze it under Profile > My community card."}`. Those places are gate tap, card lookup, shop counter, laundry counter, parcel collect by card and event check-in. Gate taps of a frozen card are logged as denied (reason `Card frozen`).
 - Schema: `gate_cards.frozen INTEGER NOT NULL DEFAULT 0`.
+- **Phone as a card (2026-12-05):** every place above that takes `{serial}` (and the wallet top-up by card) also takes `{pass}`, a 60-second single-use phone pass from the holder's Android phone. The server turns it into the holder's card serial and runs the same code, so wallet payment, balance checks, frozen refusals and audit are the same as for the plastic card. A counter may look the person up and then charge with the same pass within 5 minutes at the same desk. Rules, errors and limits: `docs/nfc-api.md` "Phone as a card". Node, web and Flutter only.
 
 ## Wallet ledger
 Node and web only. The Java backend has no wallet yet.

@@ -134,7 +134,7 @@
   ACT.svnfc = async el => {
     const fid = el.dataset.f || 'svcard';
     try { const r = new NDEFReader(); await r.scan(); toast('Hold the card to the phone'); // eslint-disable-line no-undef
-      r.onreading = e => { const f = document.getElementById(fid); if (!f) return; f.serial.value = e.serialNumber || ''; f.requestSubmit(); }; }
+      r.onreading = e => { const f = document.getElementById(fid); if (!f) return; f.serial.value = HP.nfcValue(e); f.requestSubmit(); }; } // a phone pass token or the card number (docs/nfc-api.md)
     catch (x) { toast(x.message || 'NFC not available', 'error'); }
   };
   ACT.svcharge = async () => {

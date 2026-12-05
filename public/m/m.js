@@ -766,7 +766,8 @@
 
   // ---------- community card reading: the Capacitor app's NFC (tag UID as `serial`), Web NFC in Chrome on Android, or a typed box
   // (a USB or the Windows card reader types into it). Card numbers follow nfc.js normSerial: upper-case hex, separators dropped.
-  const normSerial = s => { const v = String(s || '').toUpperCase().replace(/[\s:.\-]/g, ''); return /^[0-9A-F]*$/.test(v) ? v : ''; };
+  // A phone pass token (docs/nfc-api.md "Phone as a card") passes through unchanged; the server accepts it in `serial`.
+  const normSerial = s => { const v = String(s || '').toUpperCase().replace(/[\s:.\-]/g, ''); return HP.phonePass(v) || (/^[0-9A-F]*$/.test(v) ? v : ''); };
   const WEBNFC = !NATIVE && 'NDEFReader' in window;
   const inr = n => '₹' + (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   // Credit (the maintenance account) is no longer a payment (2026-12-05); 'account' stays only as a label for older history.
@@ -793,7 +794,7 @@
       reader.onreading = e => {
         if (webScan !== ctl) return;
         stopWebNfc(); if (btn.isConnected) btn.innerHTML = WEB_LABEL();
-        const s = normSerial(e.serialNumber);
+        const s = normSerial(HP.nfcValue(e));
         if (!s) return toast('Could not read that card. Hold it still and try again.', 'error');
         guard(() => onCard(p, s))();
       };

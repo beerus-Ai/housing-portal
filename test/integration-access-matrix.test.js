@@ -272,6 +272,12 @@ const ROWS = [
   ['POST wallet adjust by flat only', 'POST', () => '/api/admin/wallet/adjust', () => ({ flat: 'A-101', amount: 1, note: 'correction' }), only(GOV, 400)],
   ['POST wallet desk lookup', 'POST', () => '/api/wallet-desk/lookup', () => ({ serial: '04A1B2C3' }), only(COM, 200)],
   ['POST card lookup', 'POST', () => '/api/card/lookup', () => ({ serial: '04A1B2C3' }), only([...COM, 'guard', 'shop', 'laundry'], 200)],
+  // phone as a card (docs/nfc-api.md): any signed-in role reaches the route; only a holder of an active card gets a pass.
+  // The tenant and family cards come and go in the rows above, so they are not asserted.
+  ['POST me/phone-pass', 'POST', () => '/api/me/phone-pass', () => ({}), expect(409, { owner: 201, tenant: null, family: null })],
+  // A fresh owner pass per reader role (a pass binds to the first desk); other roles get the route's own 403.
+  ['POST card lookup by phone pass', 'POST', () => '/api/card/lookup', f => ({ pass: f.pass }), only([...COM, 'guard', 'shop', 'laundry'], 200),
+    async (t, f, r) => ({ pass: [...COM, 'guard', 'shop', 'laundry'].includes(r) ? (await t.c.owner('POST', '/api/me/phone-pass')).body.token : 'P' + 'A'.repeat(32) })],
   ['POST laundry counter', 'POST', () => '/api/laundry/counter', f => ({ serial: '04A1B2C3', lines: [{ item: f.rate, qty: 1 }], payment: 'cash' }), only(['laundry'], 201)],
   ['GET parcels by card', 'GET', () => '/api/parcels/card/04A1B2C3', null, only([...COM, 'guard', ...STAFF], 200)],
   ['POST event checkin', 'POST', f => `/api/events/${f.cev}/checkin`, () => ({ serial: '04A1B2C3' }), only([...COM, 'guard'], 201),

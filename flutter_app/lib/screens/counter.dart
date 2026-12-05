@@ -7,6 +7,7 @@ import '../card_wallet.dart';
 import '../modules_util.dart';
 import '../nfc_serial.dart';
 import '../nfc_tag.dart';
+import '../phone_pass.dart';
 import '../theme.dart';
 
 /// Counter for the tuck shop owner and the laundry service (docs/card-wallet-api.md). Tap the resident's community
@@ -76,7 +77,7 @@ class CounterState extends State<CounterScreen> {
     NfcManager.instance.startSession(
       pollingOptions: cardPolling,
       onDiscovered: (NfcTag tag) async {
-        final s = serialFromTag(tag);
+        final s = cardValueFromTag(tag); // a phone pass (phone used as a card) or the card serial
         if (!mounted) return;
         if (s.isEmpty) return toast(context, 'Could not read that card. Hold it still and try again.', error: true);
         await handleSerial(s);
@@ -85,7 +86,9 @@ class CounterState extends State<CounterScreen> {
   }
 
   Future<void> handleSerial(String raw) async {
-    final s = normSerial(raw);
+    // A phone pass stays as it is: lookup and sale both send it, and the server binds it to this counter for 5 minutes.
+    final pass = phonePass(raw);
+    final s = pass.isNotEmpty ? pass : normSerial(raw);
     if (busy) return;
     setState(() {
       err = '';

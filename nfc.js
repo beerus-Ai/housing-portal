@@ -8,6 +8,24 @@ const normSerial = s => { const v = String(s || '').toUpperCase().replace(/[\s:.
 // A frozen card (its owner froze it, e.g. when lost) is refused everywhere a card is accepted (docs/card-wallet-api.md).
 const FROZEN = 'This card is frozen. Its owner can unfreeze it under Profile > My community card.';
 const { ledger } = require('./wallet');
+const crypto = require('crypto');
+
+// ---------- phone pass (2026-12-05, docs/nfc-api.md "Phone as a card"). A resident's Android phone running the Flutter app
+// emulates an NFC Forum Type 4 tag whose NDEF message carries `sahyadri:pass/<token>`. The token is opaque, random,
+// short-lived and single use; the server resolves it to the holder's active card serial, so every reader route runs
+// exactly the plastic-card logic. Tokens start with P and are not hex, so a token can never be mistaken for a card number.
+const PASS_RE = /^P[A-Z2-7]{32}$/;
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const base32 = buf => { let bits = 0, v = 0, out = ''; for (const b of buf) { v = ((v << 8) | b) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) out += B32[(v << (5 - bits)) & 31]; return out; };
+const asPass = v => { const t = typeof v === 'string' ? v.trim().toUpperCase() : ''; return PASS_RE.test(t) ? t : ''; };
+const hashPass = t => crypto.createHash('sha256').update(t).digest('hex');
+const PASS_TTL_MS = 60e3; // the phone must be tapped within 60 s of issue
+const PASS_HOLD_MS = 5 * 60e3; // after the first tap, the same reader may finish (lookup, then the sale) within 5 minutes
+const PASS_RATE = 10; // issues per person per minute (the phone refreshes every ~45 s)
+const PASS_AGAIN = 'open the Phone card screen and tap again';
+// A phone emulating a card shows a random NFC ID (ISO 14443-3 random UID: 4 bytes starting 08) that changes on every tap.
+const looksLikePhone = s => /^08[0-9A-F]{6}$/.test(s);
+const UNKNOWN_PHONE = ' This looks like a phone (its NFC ID is random): open the Phone card screen in the Sahyadri app, or use the plastic card.';
 const WALLET_TEXT = w => ({ topup: `Top-up (${w.method === 'upi' ? 'UPI' : 'cash'})`, shop: 'Paid at the tuck shop', laundry: 'Paid for laundry', refund: 'Refund to the wallet', adjust: 'Wallet adjusted by the committee' }[w.kind] || 'Wallet');
 
 module.exports = function mountNfc(app, c) {
@@ -16,6 +34,98 @@ module.exports = function mountNfc(app, c) {
   const desk = (req, res, next) => (['guard', 'admin'].includes(req.user.role) ? next() : res.status(403).json({ error: 'Guards and the committee only' }));
   const PERSON = "u.id, u.name, u.role, u.flat, u.department, u.resident_type";
   const WORKERS = ['staff', 'shop', 'laundry'];
+  const clock = c.clock || (() => new Date());
+  const now = () => clock().getTime();
+
+  // ---------- phone pass. Tokens are ephemeral, so the table lives here and is pruned; only SHA-256 hashes are stored.
+  run(`CREATE TABLE IF NOT EXISTS phone_passes(
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), card_id INTEGER NOT NULL REFERENCES gate_cards(id),
+    token_hash TEXT NOT NULL UNIQUE, created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL,
+    reader_id INTEGER, bound_ms INTEGER, used_ms INTEGER)`);
+  run('CREATE INDEX IF NOT EXISTS phone_passes_user ON phone_passes(user_id, created_ms)');
+
+  // Any approved person with an active, unfrozen community card. A card is required (the safer choice): freezing,
+  // replacing or retiring the card also stops the phone. The token is returned once.
+  app.post('/api/me/phone-pass', auth, (req, res) => {
+    const u = req.user, t = now();
+    if (one('SELECT COUNT(*) AS n FROM phone_passes WHERE user_id=? AND created_ms>?', u.id, t - 60e3).n >= PASS_RATE) return res.status(429).json({ error: 'Too many phone passes. Wait a minute and try again.' });
+    const card = one('SELECT id, frozen FROM gate_cards WHERE user_id=? AND active=1 ORDER BY id DESC LIMIT 1', u.id);
+    if (!card) return res.status(409).json({ error: 'You have no active community card. Ask the committee or the gate desk to issue one first.' });
+    if (card.frozen) return res.status(403).json({ error: FROZEN });
+    run('DELETE FROM phone_passes WHERE created_ms<?', t - 2 * 86400e3);
+    const dayStart = Math.floor(t / 86400e3) * 86400e3; // UTC day
+    const firstToday = !one('SELECT 1 AS x FROM phone_passes WHERE user_id=? AND created_ms>=? LIMIT 1', u.id, dayStart);
+    const token = 'P' + base32(crypto.randomBytes(20)), exp = t + PASS_TTL_MS;
+    const r = run('INSERT INTO phone_passes(user_id,card_id,token_hash,created_ms,expires_ms) VALUES(?,?,?,?,?)', u.id, card.id, hashPass(token), t, exp);
+    // Issuing is audited once per person per day (the phone refreshes every ~45 s); every use is audited in redeem().
+    if (firstToday) log(u.id, 'phone_pass', r.lastInsertRowid, 'issued', 'first phone pass today (later ones today are not audited)');
+    res.status(201).json({ token, expires_at: new Date(exp).toISOString(), ttl_seconds: PASS_TTL_MS / 1000 });
+  });
+
+  // Every route that accepts a card serial also accepts a phone pass: `{pass}` in the body (or the token in `serial`, as the
+  // web card boxes send it), or the token in place of :serial in GET /api/parcels/card/:serial.
+  // act: a state change; it consumes the pass, once, and only when it succeeds. Lookups bind the pass to the reader.
+  // who: mirrors the route's own role check (the route checks again); anyone else falls through to the route's 403.
+  const onWalletDesk = u => u.role === 'admin' || (u.role !== 'resident' && !!u.wallet_desk);
+  const roles = (...r) => u => r.includes(u.role);
+  const PASS_ROUTES = [
+    { m: 'POST', re: /^\/api\/gate\/tap$/, act: true, who: roles('guard', 'admin'), what: 'gate tap' },
+    { m: 'POST', re: /^\/api\/card\/lookup$/, who: roles('guard', 'admin', 'shop', 'laundry'), what: 'card lookup' },
+    { m: 'POST', re: /^\/api\/shop\/card$/, who: roles('shop'), what: 'tuck shop lookup' },
+    { m: 'POST', re: /^\/api\/shop\/counter$/, act: true, who: roles('shop'), what: 'tuck shop counter sale' },
+    { m: 'POST', re: /^\/api\/laundry\/counter$/, act: true, who: roles('laundry'), what: 'laundry counter' },
+    { m: 'POST', re: /^\/api\/parcels\/\d+\/collect$/, act: true, who: roles('guard', 'admin'), what: 'parcel collection' },
+    { m: 'GET', re: /^\/api\/parcels\/card\/([^/]+)$/, param: true, who: roles('guard', 'admin', 'staff'), what: 'parcels lookup' },
+    { m: 'POST', re: /^\/api\/events\/\d+\/checkin$/, act: true, who: roles('guard', 'admin'), what: 'event check-in' },
+    { m: 'POST', re: /^\/api\/admin\/wallet\/topup$/, act: true, who: roles('admin'), what: 'wallet top-up' },
+    { m: 'POST', re: /^\/api\/wallet-desk\/topup$/, act: true, who: onWalletDesk, what: 'wallet top-up (wallet desk)' },
+    { m: 'POST', re: /^\/api\/wallet-desk\/lookup$/, who: onWalletDesk, what: 'wallet desk lookup' },
+  ];
+  // { id, serial } or { code, error }. First presentation: within the 60 s TTL; it binds the pass to that reader account.
+  // Later presentations: the same reader, within 5 minutes of the first, not yet consumed. Every outcome is audited.
+  const redeem = (token, reader, spec) => {
+    const p = one('SELECT p.*, u.name FROM phone_passes p JOIN users u ON u.id=p.user_id WHERE p.token_hash=?', hashPass(token));
+    const t = now();
+    const no = (code, error, why) => { log(reader.id, 'phone_pass', p ? p.id : null, 'rejected', `${spec.what}: ${why}${p ? ' (' + p.name + ')' : ''}`); return { code, error }; };
+    if (!p) return no(404, `Phone pass not recognised: ${PASS_AGAIN}`, 'unknown token');
+    if (p.used_ms) return no(409, `Phone pass already used: ${PASS_AGAIN}`, 'already used');
+    if (p.reader_id == null) {
+      if (t > p.expires_ms) return no(410, `Phone pass expired: ${PASS_AGAIN}`, 'expired');
+      run('UPDATE phone_passes SET reader_id=?, bound_ms=? WHERE id=? AND reader_id IS NULL', reader.id, t, p.id);
+    } else if (p.reader_id !== reader.id) return no(409, `Phone pass already used: ${PASS_AGAIN}`, 'used at another desk');
+    else if (t > p.bound_ms + PASS_HOLD_MS) return no(410, `Phone pass expired: ${PASS_AGAIN}`, 'expired after the first tap');
+    const g = one('SELECT serial FROM gate_cards WHERE id=? AND user_id=? AND active=1', p.card_id, p.user_id);
+    if (!g) return no(410, `Phone pass no longer valid (the card was replaced or retired): ${PASS_AGAIN}`, 'card no longer active');
+    log(reader.id, 'phone_pass', p.id, spec.act ? 'used' : 'looked_up', `${spec.what}: ${p.name}`);
+    return { id: p.id, serial: g.serial };
+  };
+  app.use((req, res, next) => {
+    const spec = PASS_ROUTES.find(r => r.m === req.method && r.re.test(req.path));
+    if (!spec) return next();
+    const b = req.body || {};
+    let raw;
+    if (spec.param) { try { raw = decodeURIComponent(req.path.match(spec.re)[1]); } catch { return next(); } if (!asPass(raw)) return next(); }
+    else if (b.pass != null && b.pass !== '') raw = b.pass;
+    else if (asPass(b.serial)) raw = b.serial;
+    else return next(); // a plastic card: unchanged
+    const token = asPass(raw);
+    auth(req, res, () => {
+      if (!spec.who(req.user)) return next(); // the route answers with its own 403
+      if (!token) return res.status(400).json({ error: `That is not a phone pass: ${PASS_AGAIN}` });
+      const got = redeem(token, req.user, spec);
+      if (got.error) return res.status(got.code).json({ error: got.error });
+      if (spec.param) req.url = req.url.replace(req.path.match(spec.re)[1], got.serial);
+      else { b.serial = got.serial; delete b.pass; }
+      // The card number is never echoed back for a phone pass. An action consumes the pass when it succeeds.
+      const json = res.json.bind(res);
+      res.json = o => {
+        if (spec.act && res.statusCode < 400) run('UPDATE phone_passes SET used_ms=? WHERE id=? AND used_ms IS NULL', now(), got.id);
+        if (o && typeof o === 'object' && o.serial === got.serial) o = { ...o, serial: undefined, phone_pass: true };
+        return json(o);
+      };
+      next();
+    });
+  });
 
   // People the guard can give a card to: approved residents and staff (minimum fields only).
   // With q: the 20 best matches (search). Without q: everyone, up to 500, for the "Who carries this card?" dropdown.
@@ -65,7 +175,7 @@ module.exports = function mountNfc(app, c) {
     }
     if (!g) {
       run("INSERT INTO gate_log(kind,subject,result,reason,guard_id) VALUES('card',?,'denied','Unknown card',?)", serial || '-', req.user.id);
-      return res.status(404).json({ error: 'Unknown card. Register it first.', serial });
+      return res.status(404).json({ error: 'Unknown card. Register it first.' + (looksLikePhone(serial) ? UNKNOWN_PHONE : ''), serial });
     }
     const last = one('SELECT direction FROM gate_presence WHERE user_id=? ORDER BY id DESC LIMIT 1', g.id);
     const direction = last && last.direction === 'in' ? 'out' : 'in';
@@ -150,7 +260,7 @@ module.exports = function mountNfc(app, c) {
   const resolveCard = serial => {
     const s = normSerial(serial);
     const g = s && one('SELECT u.id, u.name, u.role, u.flat, u.department, u.status, g.frozen FROM gate_cards g JOIN users u ON u.id=g.user_id WHERE g.serial=? AND g.active=1', s);
-    if (!g) return { code: 404, error: 'Unknown card. Register it at the gate desk.' };
+    if (!g) return { code: 404, error: 'Unknown card. Register it at the gate desk.' + (looksLikePhone(s) ? UNKNOWN_PHONE : '') };
     if (g.frozen) return { code: 403, error: FROZEN };
     if (g.status !== 'approved') return { code: 403, error: `${g.name}'s account is ${g.status === 'pending' ? 'not approved yet' : g.status}. This card cannot be used.` };
     return { h: g };
@@ -183,3 +293,4 @@ module.exports = function mountNfc(app, c) {
 };
 module.exports.normSerial = normSerial;
 module.exports.FROZEN = FROZEN;
+module.exports.asPass = asPass;

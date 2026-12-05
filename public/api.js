@@ -190,6 +190,12 @@ window.API = (() => {
     card: {
       me: () => call('GET', '/api/me/card'), // { cards: [{ id, serial, frozen, created_at }], frozen, wallet: { balance }|null, money, activity: [{ at, kind (… 'wallet'), icon, text, amount }] }
       freeze: frozen => call('POST', '/api/me/card/freeze', { frozen: !!frozen }), // any signed-in user with an active card -> { frozen }
+      // Phone as a card (docs/nfc-api.md; Node + web + Flutter, not Java): any approved person with an active, unfrozen card ->
+      // 201 { token: 'P'+32 base32, expires_at, ttl_seconds: 60 }; 409 no card, 403 frozen, 429 more than 10 a minute.
+      // Every route below that takes { serial } also takes { pass: token } (or the token in `serial`, or in place of :serial for
+      // parcels()). First tap within 60 s binds it to that reader account; the same reader may finish within 5 minutes; an action
+      // (gate tap, counter sale, parcel collect, check-in, top-up) spends it. 404 not recognised, 409 already used, 410 expired.
+      phonePass: () => call('POST', '/api/me/phone-pass'),
       lookup: serial => call('POST', '/api/card/lookup', { serial }), // guard, committee, shop, laundry: { id, name, role, flat, department, frozen, wallet: { balance }|null, credit: { used, limit }|null, parcels_waiting: n|null }; 404 unknown, 403 frozen or not approved
       shopCard: serial => call('POST', '/api/shop/card', { serial }), // shop: { name, flat, credit_used, credit_limit, wallet_balance }
       shopCounter: body => call('POST', '/api/shop/counter', body), // shop: { serial, items: [{ id, qty }], payment: 'cash'|'upi'|'wallet' } -> 201 { id, total, payment, name, flat }; 409 short wallet; 400 'Choose cash, UPI or wallet' (credit was removed 2026-12-05)

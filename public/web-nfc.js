@@ -28,11 +28,15 @@
   async function handleSerial(raw) {
     if (P.done) return pickSerial(raw); // a card picker is open (issuing a card anywhere else in the app)
     if (S.page !== 'cards') return; // the NFC reader keeps listening after the guard leaves the gate desk
-    const serial = norm(raw);
+    const pass = HP.phonePass(raw); // a phone used as a card (docs/nfc-api.md): send the pass, never the phone's random NFC ID
+    const serial = pass ? '' : norm(raw);
     N.err = '';
-    if (N.scan === 'register') { N.card = serial; N.who = ''; return render(); } // step 2: choose the person
-    try { N.last = await api('POST', '/api/gate/tap', { serial }); }
-    catch (x) { N.last = { error: x.message, serial, unknown: x.status === 404 }; }
+    if (N.scan === 'register') {
+      if (pass) { N.err = 'That is a phone, not a card. Register the plastic card; the phone works as soon as its owner has a card.'; return render(); }
+      N.card = serial; N.who = ''; return render(); // step 2: choose the person
+    }
+    try { N.last = await api('POST', '/api/gate/tap', pass ? { pass } : { serial }); }
+    catch (x) { N.last = { error: x.message, serial: pass ? 'phone pass' : serial, unknown: !pass && x.status === 404 }; }
     render();
   }
   async function startNfc() {
@@ -42,7 +46,7 @@
       const r = new NDEFReader(); // eslint-disable-line no-undef
       await r.scan();
       N.scanning = true; N.reader = r;
-      r.onreading = e => handleSerial(e.serialNumber || '');
+      r.onreading = e => handleSerial(HP.nfcValue(e));
       r.onreadingerror = () => { N.nfcErr = 'The phone saw a card but could not read it. Hold it flat against the back of the phone for a second. Some cards (MIFARE Classic) cannot be read by Chrome: use a USB reader or type the number.'; render(); };
     } catch (x) { N.nfcErr = x && x.name === 'NotAllowedError' ? 'NFC permission was refused. Allow NFC for this site in Chrome (site settings), then try again.' : (x && x.message) || 'Could not start NFC.'; }
     if (P.done) drawPick(); else if (S.page === 'cards') render();

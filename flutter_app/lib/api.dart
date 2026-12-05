@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import 'phone_pass.dart';
+
 /// Error returned by the portal API ({"error": "..."}), with the HTTP status.
 /// A new request or emergency: `{id}`, or `{id, duplicate: true}` when the same flat already reported the same thing
 /// and it is still open (the server returns 200 with the existing id instead of creating a second one).
@@ -241,7 +243,7 @@ class Api {
   Future<void> registerCard(String serial, int userId) => post('/api/gate/cards', {'serial': serial, 'user_id': userId});
   Future<void> deactivateCard(int id) => delete('/api/gate/cards/$id');
   /// `{direction: in or out, at, shift: started, ended or null, person}`; 404 for an unknown card, 403 for a holder not approved.
-  Future<Map<String, dynamic>> tapCard(String serial) async => Map<String, dynamic>.from(await post('/api/gate/tap', {'serial': serial}) as Map);
+  Future<Map<String, dynamic>> tapCard(String serial) async => Map<String, dynamic>.from(await post('/api/gate/tap', cardRef(serial)) as Map);
   /// `{inside, recent, cards}`.
   Future<Map<String, dynamic>> gatePresence() async => Map<String, dynamic>.from(await get('/api/gate/presence') as Map);
 
@@ -313,7 +315,7 @@ class Api {
   Future<Map<String, dynamic>> topUpWallet({String? flat, String? serial, required num amount, required String method, String reference = ''}) async =>
       _map(await post('/api/admin/wallet/topup', {
         if (flat != null) 'flat': flat,
-        if (serial != null) 'serial': serial,
+        if (serial != null) ...cardRef(serial),
         'amount': amount,
         'method': method,
         if (reference.isNotEmpty) 'reference': reference,
@@ -325,10 +327,10 @@ class Api {
 
   /// Guard, committee, shop, laundry: `{id, name, role, flat, department, frozen, wallet: {balance} | null,
   /// credit: {used, limit} | null, parcels_waiting | null}`. 404 unknown card, 403 frozen or not approved.
-  Future<Map<String, dynamic>> cardLookup(String serial) async => _map(await post('/api/card/lookup', {'serial': serial}));
+  Future<Map<String, dynamic>> cardLookup(String serial) async => _map(await post('/api/card/lookup', cardRef(serial)));
 
   /// The older shop-only lookup (now with `wallet_balance`).
-  Future<Map<String, dynamic>> shopCard(String serial) async => _map(await post('/api/shop/card', {'serial': serial}));
+  Future<Map<String, dynamic>> shopCard(String serial) async => _map(await post('/api/shop/card', cardRef(serial)));
 
   Future<List<dynamic>> shopItems() async => await get('/api/shop/items') as List<dynamic>;
 
@@ -338,7 +340,7 @@ class Api {
 
   /// Shop owner sells at the counter to a tapped resident card: `{id, total, payment, name, flat}`.
   Future<Map<String, dynamic>> shopCounter(String serial, Map<int, int> qty, String payment) async =>
-      _map(await post('/api/shop/counter', {'serial': serial, 'items': _lines(qty), 'payment': payment}));
+      _map(await post('/api/shop/counter', {...cardRef(serial), 'items': _lines(qty), 'payment': payment}));
 
   Future<List<dynamic>> laundryRates() async => await get('/api/laundry/rates') as List<dynamic>;
 
@@ -356,7 +358,7 @@ class Api {
   /// Each line is `{item: rate id, qty}` (the rate id is also sent as `id`).
   Future<Map<String, dynamic>> laundryCounter(String serial, Map<int, int> qty, String payment) async =>
       _map(await post('/api/laundry/counter', {
-        'serial': serial,
+        ...cardRef(serial),
         'lines': [for (final l in _lines(qty)) {'item': l['id'], 'id': l['id'], 'qty': l['qty']}],
         'payment': payment,
       }));
@@ -369,13 +371,13 @@ class Api {
 
   /// Hand a parcel over, either to a tapped card of the parcel's flat (`serial`) or to a named person.
   Future<void> collectParcel(int id, {String? serial, String? collectedBy}) => post('/api/parcels/$id/collect', {
-        if (serial != null) 'serial': serial,
+        if (serial != null) ...cardRef(serial),
         if (collectedBy != null) 'collected_by': collectedBy,
       });
 
   /// Committee or guard: `{name, flat, rsvp, already}`.
   Future<Map<String, dynamic>> eventCheckin(int eventId, String serial) async =>
-      _map(await post('/api/events/$eventId/checkin', {'serial': serial}));
+      _map(await post('/api/events/$eventId/checkin', cardRef(serial)));
 
   Future<List<dynamic>> eventCheckins(int eventId) async => await get('/api/events/$eventId/checkins') as List<dynamic>;
 
@@ -384,4 +386,7 @@ class Api {
 
   /// Freeze (lost card) or unfreeze; returns the new state.
   Future<bool> freezeCard(bool frozen) async => (_map(await post('/api/me/card/freeze', {'frozen': frozen})))['frozen'] == true;
+
+  /// Phone as a card (docs/nfc-api.md): `{token, expires_at, ttl_seconds}`. 409 no active card, 403 frozen, 429 too many.
+  Future<Map<String, dynamic>> phonePass() async => _map(await post('/api/me/phone-pass', const {}));
 }
