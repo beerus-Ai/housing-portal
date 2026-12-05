@@ -29,11 +29,11 @@ Charged the way Indian society apps charge: per flat per month, billed annually 
 | Part | Price | Includes |
 | --- | --- | --- |
 | One-time setup | ₹25,000 per society | Onboarding, data migration via bulk CSV, training; waived with a 2-year annual commitment |
-| Basic | ₹15 per flat per month | Gate and visitors, notices, requests and tracking |
+| Basic | Free, with local sponsor ads | Gate and visitors, notices, requests and tracking |
 | Standard (worked example) | ₹40 per flat per month | Everything in Basic, plus dues, wallet, amenities, staff and vendor management |
 | Premium | ₹75 per flat per month | Everything in Standard, plus WhatsApp and Telegram intake, AI triage, NFC gate cards |
 
-Terms: billed annually in advance; WhatsApp messages and NFC hardware at cost; GST 18% extra.
+Terms: billed annually in advance; WhatsApp messages and NFC hardware at cost; GST 18% extra. Basic is funded by up to 4 local sponsor slots at about ₹1,500 a month (about ₹72,000 a year per society): first-party ads, no tracking, no resident data shared, and the committee can hide any ad. Standard and Premium are ad-free.
 Market: ₹9–50 per flat/month (MyGate, NoBrokerHood, ADDA, ApnaComplex); we price above it for WhatsApp, AI triage and NFC in one product.
 
 Worked example, 200 flats on Standard (₹40 per flat per month): ₹8,000 subscription per month; ₹96,000 per year; ₹3.13 L over 3 years including the ₹25,000 setup (₹2.88 L if waived); ₹43.5 per flat per month including setup (₹40 if waived).
