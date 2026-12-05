@@ -156,7 +156,7 @@ Also plan for backups per society (the IT backup in the portal covers one societ
 
 ## Tests
 
-`test/platform.test.js` (`node --test`): console 404 when not configured; owner sign-in (wrong password, throttling,
+`test/platform.test.js` (`node --test`, 9 tests): console 404 when not configured; owner sign-in (wrong password, throttling,
 headers, logout); TOTP (required, wrong code, single use); customer #1 live at boot and `/` still Sahyadri; a society
 admin cannot reach `/api/nerdiq`; provisioning (own DB file, temporary sysadmin signs in at `/s/<slug>/api/login`,
 society name, pipeline, restart); cross-society session and data isolation; suspend/resume (503) including customer
