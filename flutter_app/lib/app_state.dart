@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'phone_card.dart';
 
 /// The server a fresh install talks to. CI builds pass `--dart-define=SERVER_URL=...`; it can still be changed
 /// under Server settings on the sign-in screen.
@@ -52,6 +53,7 @@ class AppState extends ChangeNotifier {
     try {
       await api.logout();
     } catch (_) {/* already signed out on the server */}
+    await PhoneCard.clear(); // the phone stops acting as this person's card
     final p = await SharedPreferences.getInstance();
     await p.remove('cookie');
     user = null;
@@ -70,6 +72,7 @@ class AppState extends ChangeNotifier {
 
   /// Called when any API call returns 401 (session expired or server restarted).
   Future<void> expired() async {
+    await PhoneCard.clear();
     final p = await SharedPreferences.getInstance();
     await p.remove('cookie');
     api.cookie = null;

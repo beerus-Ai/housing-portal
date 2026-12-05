@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone as a card (docs/nfc-api.md): a read-only NFC Forum Type 4 NDEF tag carrying the phone pass.
+     Works only while the phone is unlocked (requireDeviceUnlock) and the app has set a live pass. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/phone_pass_service"
+    android:requireDeviceUnlock="true">
+    <aid-group android:description="@string/phone_pass_service" android:category="other">
+        <aid-filter android:name="D2760000850101"/>
+    </aid-group>
+</host-apdu-service>

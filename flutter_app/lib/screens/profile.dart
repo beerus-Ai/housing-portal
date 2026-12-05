@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'my_card.dart';
+import 'phone_card.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -48,6 +49,15 @@ class ProfileScreen extends StatelessWidget {
                 subtitle: Text(u['role'] == 'resident' ? 'Wallet, freeze a lost card, activity' : 'Freeze a lost card, activity'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyCardScreen()))),
+            // Phone as a card (docs/nfc-api.md): card holders only (guards and the committee read cards, they do not tap them).
+            if (const ['resident', 'staff', 'shop', 'laundry'].contains(u['role']))
+              ListTile(
+                  key: const Key('phoneCard'),
+                  leading: const Icon(Icons.contactless_outlined),
+                  title: const Text('Phone card'),
+                  subtitle: const Text('Tap this Android phone instead of your card'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneCardScreen()))),
             ListTile(
                 leading: const Icon(Icons.dns_outlined),
                 title: const Text('Server'),

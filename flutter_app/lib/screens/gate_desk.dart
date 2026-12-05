@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../modules_util.dart';
 import '../nfc_serial.dart';
 import '../nfc_tag.dart';
+import '../phone_pass.dart';
 import '../theme.dart';
 
 /// Gate desk (guards; the committee can open it too), the app version of the web gate desk (`public/web-nfc.js`).
@@ -76,7 +77,7 @@ class GateDeskState extends State<GateDeskScreen> {
     NfcManager.instance.startSession(
       pollingOptions: cardPolling,
       onDiscovered: (NfcTag tag) async {
-        final s = serialFromTag(tag);
+        final s = cardValueFromTag(tag); // a phone pass (phone used as a card) or the card serial
         if (!mounted) return;
         if (s.isEmpty) return toast(context, 'Could not read that card. Hold it still and try again.', error: true);
         await handleSerial(s);
@@ -85,17 +86,19 @@ class GateDeskState extends State<GateDeskScreen> {
   }
 
   Future<void> handleSerial(String raw) async {
-    final serial = normSerial(raw);
+    final pass = phonePass(raw); // a phone used as a card: its pass, never its random NFC ID
+    final serial = pass.isNotEmpty ? pass : normSerial(raw);
     if (busy) return;
     setState(() => err = '');
     if (serial.length < 4) return setState(() => err = 'Tap the card, or type its number (4 to 40 hex characters)');
+    if (register && pass.isNotEmpty) return setState(() => err = 'That is a phone, not a card. Register the plastic card; the phone works once its owner has a card.');
     if (register) return setState(() { card = serial; whoId = null; }); // next: choose who carries it
     busy = true;
     try {
       final r = await app.run((a) => a.tapCard(serial));
       if (mounted) setState(() => last = r);
     } on ApiException catch (e) {
-      if (mounted) setState(() => last = {'error': e.message, 'serial': serial, 'unknown': e.status == 404});
+      if (mounted) setState(() => last = {'error': e.message, 'serial': pass.isNotEmpty ? 'phone card' : serial, 'unknown': pass.isEmpty && e.status == 404});
     } finally {
       busy = false;
     }
