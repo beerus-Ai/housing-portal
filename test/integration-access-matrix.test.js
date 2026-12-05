@@ -108,6 +108,16 @@ const ROWS = [
   ['GET request of flat A-101', 'GET', f => `/api/requests/${f.req}`, null, expect(403, { owner: 200, family: 200, tenant: 404, member: 200, head: 200, sysadmin: 200, maint: 200, cleaner: 404 })],
   ['POST household', 'POST', () => '/api/household', (f, r) => ({ name: 'Kid ' + r, email: `kid-${r}@x.test`, resident_type: 'family', password: PW, consent: true }), expect(403, { owner: 201 })],
   ['GET lease', 'GET', () => '/api/lease', null, expect(403, { owner: 200, tenant: 200, member: 200, head: 200, sysadmin: 200 })],
+  // ---------- rent over UPI (docs/rent-api.md): owner sets the payee and confirms; tenant pays; committee reads
+  ['GET rent', 'GET', () => '/api/rent', null, expect(403, { owner: 200, tenant: 200 })],
+  ['PUT rent payee', 'PUT', () => '/api/rent/payee', () => ({ vpa: 'owner.matrix@okaxis', payee_name: 'Owner Matrix' }), expect(403, { owner: 200 })],
+  ['PUT rent terms (tenant has no lease)', 'PUT', f => `/api/rent/terms/${f.tenantId}`, () => ({ rent_amount: 100, rent_due_day: 5 }), expect(403, { member: 409, head: 409, sysadmin: 409 })],
+  ['POST rent submit (unknown bill)', 'POST', () => '/api/rent/bills/999999/submit', () => ({ utr: '612345678901' }), expect(403, { tenant: 404 })],
+  ['POST rent confirm (unknown bill)', 'POST', () => '/api/rent/bills/999999/confirm', () => ({}), expect(403, { owner: 404 })],
+  ['POST rent reject (unknown bill)', 'POST', () => '/api/rent/bills/999999/reject', () => ({ reason: 'not received' }), expect(403, { owner: 404 })],
+  ['GET rent receipt (unknown bill)', 'GET', () => '/api/rent/bills/999999/receipt', null, expect(403, { owner: 404, tenant: 404, family: 404, member: 404, head: 404, sysadmin: 404 })],
+  ['GET rent payee QR (none saved)', 'GET', () => '/api/rent/payee/qr', null, expect(403, { owner: 404, tenant: 404, family: 404 })],
+  ['GET admin rent overview', 'GET', () => '/api/admin/rent', null, only(COM, 200)],
   // ---------- admin
   ['GET admin stats', 'GET', () => '/api/admin/stats', null, only(COM, 200)],
   ['GET admin users', 'GET', () => '/api/admin/users', null, only(COM, 200)],

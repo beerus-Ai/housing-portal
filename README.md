@@ -40,6 +40,7 @@ Word, PDF, PowerPoint and Excel versions of the requirements are in [`Requiremen
 | [modules-api](docs/modules-api.md) | Society modules API contract |
 | [services-api](docs/services-api.md) | Tuck shop, laundry, parcels, events API |
 | [nfc-api](docs/nfc-api.md) | NFC gate cards and staff departments |
+| [rent-api](docs/rent-api.md) | Rent over UPI: owner's UPI ID or QR, monthly bills, in-app pay link and QR, UTR + receipt, owner confirms; what is verified vs self-reported |
 | [attachments-api](docs/attachments-api.md) | Photo carousels on requests and notices (up to 6 photos), file access rules, zoom viewer |
 | [deploy](docs/deploy.md) | Hosting, Docker, database export |
 | [saas-platform](docs/saas-platform.md) | NerdiQ SaaS: one database per society, `/s/<slug>/`, owner console at `/nerdiq` |

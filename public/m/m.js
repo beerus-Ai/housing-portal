@@ -173,6 +173,8 @@
   // ---------- resident + committee screens
   const SCREENS = {
     async home() { return isAdmin() ? SCREENS.dashboard() : SCREENS.residentHome(); },
+    // Rent over UPI (public/web-rent.js, docs/rent-api.md): the shared screen draws itself; render() draws it again.
+    async rent() { await HPRent.screen(S.me, h => screen(head('Rent', 'menu') + h), render, { title: false }); },
 
     async residentHome() {
       const gateOn = feat('gate') && can('gate.pass'), hhOn = can('household.manage') && S.me.resident_type === 'owner', noteOn = feat('notices') && can('notice.read');
@@ -180,7 +182,7 @@
       const { open } = residentSummary(reqs, S.me, notices); S.idx = { reqs, notices };
       const parkOn = feat('parking');
       const chips = [['list-checks', 'Requests', 'requests', true], ['plus-circle', 'Raise', 'raise', can('request.create')], ['siren', 'Emergency', 'emergency', feat('emergency') && can('emergency.raise')],
-        ['qr-code', 'Gate pass', 'gatepass', gateOn], ['car', 'Vehicles', 'vehicles', parkOn && can('vehicle.manage')], ['megaphone', 'Notices', 'notices-sub', noteOn], ['address-book', 'Contacts', 'contacts-sub', feat('contacts') && can('contacts.read')], ['squares-four', 'Menu', 'menu', true]];
+        ['qr-code', 'Gate pass', 'gatepass', gateOn], ['car', 'Vehicles', 'vehicles', parkOn && can('vehicle.manage')], ['megaphone', 'Notices', 'notices-sub', noteOn], ['address-book', 'Contacts', 'contacts-sub', feat('contacts') && can('contacts.read')], ['currency-inr', 'Rent', 'rent', !!(window.HPRent && HPRent.isRentRole(S.me))], ['squares-four', 'Menu', 'menu', true]];
       const sorted = [...reqs].sort((x, y) => isOpen(y) - isOpen(x) || y.id - x.id).slice(0, 8);
       const activePasses = passes.filter(p => p.status === 'active').length;
       const glance = amBig('list-checks', open.length, 'Open requests', 'requests', 'dk') + (gateOn ? amBig('qr-code', activePasses, 'Active gate passes', 'gatepass', 'dk') : '') + (noteOn ? amBig('megaphone', notices.length, 'Notices', 'notices-sub', 'dk') : '');
@@ -623,7 +625,8 @@
       ['Community', [
         ['megaphone', 'Notices', 'News from the committee', adm ? 'notices' : 'notices-sub', noteOn],
         ['address-book', 'Contacts', 'Who to call', 'contacts-sub', feat('contacts') && (adm || can('contacts.read'))],
-        ['users-three', 'Household', 'Family and tenants', 'household', !adm && can('household.manage') && S.me.resident_type === 'owner']]],
+        ['users-three', 'Household', 'Family and tenants', 'household', !adm && can('household.manage') && S.me.resident_type === 'owner'],
+        ['currency-inr', 'Rent', S.me.resident_type === 'owner' ? 'Your UPI ID, payments to confirm' : 'Pay rent by UPI, add the receipt', 'rent', !adm && !!(window.HPRent && HPRent.isRentRole(S.me))]]],
       ['Property', [
         ['car', 'Vehicles', adm ? 'Every registered vehicle' : 'Vehicles of your flat', 'vehicles', park && (adm || can('vehicle.manage'))],
         ['garage', 'Parking', adm ? 'Slots and assignments' : 'Your slots', 'parking', park && (adm || can('parking.view'))],
@@ -1133,6 +1136,7 @@
     if (S.sub && S.sub.startsWith('set-')) return;
     if (S.mj.form || (!S.sub && ['shift', 'support'].includes(S.tab))) return; // a job, shift or ticket form is open
     if (!S.sub && (S.pk.sel || S.wk.edit)) return;
+    if (!S.sub && S.tab === 'rent' && window.HPRent && HPRent.busy()) return; // a rent form (receipt, UPI ID) is open
     if (!S.sub && (S.tab === 'gate' || S.tab === 'gatepass' || S.gRes || cam)) return;
     if (!S.sub && (['counter', 'parcels'].includes(S.tab) || S.mc.confirm || webScan)) return; // a card is being read or a sale is open
     const sc = $('#screen'), top = sc ? sc.scrollTop : 0;

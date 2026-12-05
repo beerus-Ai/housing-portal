@@ -1,0 +1,29 @@
+/* Rent over UPI (public/web-rent.js, docs/rent-api.md). Calm and compact, both apps. */
+.rt { gap: 14px; max-width: 760px; }
+.rt-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 20px; background: var(--color-bg, #fff); border: 1px solid color-mix(in srgb, var(--color-accent-700, #006786) 12%, transparent); }
+.rt-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.rt-top > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rt-amt { font-size: 32px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.rt-name { font-size: 18px; font-weight: 700; }
+.rt-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; border-bottom: 1px dashed color-mix(in srgb, currentColor 14%, transparent); padding: 4px 0; }
+.rt-kv b { text-align: right; overflow-wrap: anywhere; }
+.rt-pay { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
+.rt-qr { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border-radius: 16px; background: #fff; }
+.rt-qr svg { max-width: 100%; height: auto; }
+.rt-pay-r { gap: 10px; }
+.rt-pay-r .btn { justify-content: center; }
+.rt-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--color-accent-700, #006786) 5%, transparent); }
+.rt-row > .col { min-width: 0; flex: 1; }
+.rt-det { flex-basis: 100%; font-size: 14px; }
+.rt-det summary { cursor: pointer; color: var(--color-accent-700, #006786); }
+.rt-done { flex-direction: row; align-items: center; }
+.rt-done > i { font-size: 34px; color: var(--color-accent-700, #006786); }
+.rt-done > div { display: flex; flex-direction: column; gap: 2px; }
+.rt-ownqr { width: 96px; height: 96px; object-fit: contain; border-radius: 12px; background: #fff; flex: none; }
+.rt-receipt { max-width: 320px; }
+.rt-form { gap: 12px; }
+@media (max-width: 560px) {
+  .rt-pay { grid-template-columns: 1fr; }
+  .rt-qr { justify-self: center; }
+  .rt-amt { font-size: 28px; }
+}

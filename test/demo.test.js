@@ -54,7 +54,7 @@ const as = async email => {
 const TABLES = ['users', 'notices', 'requests', 'comments', 'job_updates', 'emergencies', 'shop_orders', 'laundry_orders', 'wallet_tx', 'parcels', 'events', 'event_rsvps',
   'amenities', 'amenity_bookings', 'dues', 'due_payments', 'inventory_items', 'inventory_moves', 'waste_schedule', 'waste_logs', 'vehicles', 'parking_slots', 'workers',
   'gate_passes', 'gate_cards', 'gate_presence', 'business_listings', 'business_reviews', 'daycare_providers', 'daycare_enrolments', 'carpool_rides', 'carpool_requests',
-  'chat_messages', 'contacts', 'leases', 'staff_shifts'];
+  'chat_messages', 'contacts', 'leases', 'staff_shifts', 'rent_payees', 'rent_bills'];
 const counts = () => Object.fromEntries(TABLES.map(t => [t, app.locals.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n]));
 
 test('demo data is off by default and on with SEED_PASSWORD or DEMO_DATA', () => {
@@ -108,6 +108,13 @@ test('seeds every module through the routes, silently, and only once', { timeout
   assert.ok((await owner('/api/parcels')).length > 0);
   assert.ok((await owner('/api/contacts')).length > 0);
   assert.ok((await owner('/api/wallet')).balance > 0 || (await owner('/api/wallet')).tx.length > 0);
+  // rent over UPI (rent.js): a payee with a fake UPI ID, last month paid and confirmed with a receipt, this month due
+  const rent = await (await as('rahul.rentkar@example.test'))('/api/rent');
+  assert.match(rent.payee.vpa, /@demoupi$/);
+  const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()).slice(0, 7);
+  assert.ok(rent.bills.some(b => b.status === 'paid' && b.utr && b.receipt_url && b.period < thisMonth), 'last month paid and confirmed');
+  assert.ok(rent.bills.some(b => b.status === 'due' && b.period === thisMonth), 'this month due');
+  assert.ok((await (await as('siddharth.fictional@example.test'))('/api/rent')).tenants.length === 1);
   const ananya = await as('ananya.sample@example.test'); // a demo household signs in with SEED_PASSWORD too
   assert.ok((await ananya('/api/business')).some(b => b.mine));
   const shop = await as('shop1@sahyadri.test');
