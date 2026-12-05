@@ -9,6 +9,7 @@ import 'dues.dart';
 import 'emergency.dart';
 import 'inventory.dart';
 import 'new_request.dart';
+import 'rent.dart';
 import 'request_detail.dart';
 import 'waste.dart';
 
@@ -113,6 +114,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (app.role != 'guard' && app.role != 'it') const SizedBox(width: 12),
                 Expanded(child: _stat('Unread alerts', unread, Icons.notifications_none, badge: unread > 0)),
               ]),
+              // Rent over UPI (docs/rent-api.md): rent due for the tenant, payments to confirm for the owner.
+              if (isRentRole(u)) RentHomeCard(key: ValueKey(_future)),
               if (app.isResident && app.can('request.create')) ...[
                 const SizedBox(height: 20),
                 const Text('Raise a request', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
